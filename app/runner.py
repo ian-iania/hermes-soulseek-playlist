@@ -205,9 +205,25 @@ def verify_cbr320(path):
     return frames
 
 
+USER_TOOLS = Path.home() / '.local/opt/soulseek-playlist'
+
+
+def find_tool(name):
+    """Caminho do ffmpeg/ffprobe: variável SOULSEEK_FFMPEG/SOULSEEK_FFPROBE, a cópia
+    instalada na pasta do usuário (modo sem administrador), o Homebrew ou o PATH."""
+    candidates = [os.environ.get('SOULSEEK_' + name.upper()),
+                  str(USER_TOOLS / 'ffmpeg' / name), '/opt/homebrew/bin/' + name,
+                  '/usr/local/bin/' + name, shutil.which(name)]
+    for candidate in candidates:
+        if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return '/opt/homebrew/bin/' + name
+
+
 class AudioValidator:
-    def __init__(self, command=subprocess.run, ffmpeg='/opt/homebrew/bin/ffmpeg', ffprobe='/opt/homebrew/bin/ffprobe'):
-        self.command, self.ffmpeg, self.ffprobe = command, ffmpeg, ffprobe
+    def __init__(self, command=subprocess.run, ffmpeg=None, ffprobe=None):
+        self.command = command
+        self.ffmpeg, self.ffprobe = ffmpeg or find_tool('ffmpeg'), ffprobe or find_tool('ffprobe')
 
     @staticmethod
     def file_hash(path):

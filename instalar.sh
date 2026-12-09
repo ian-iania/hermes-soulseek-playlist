@@ -3,10 +3,17 @@
 #
 # Uso, a partir da raiz do repositório:
 #   bash instalar.sh [--dry-run] [--destino DIR] [--com-hermes] [--atualizar] [--abrir]
+#                    [--sem-homebrew | --com-homebrew] [--trocar-conta]
 #
-#   --atualizar  troca o código já instalado pelo do repositório (guarda o antigo
-#                em tools/.backup-<data>); playlists, downloads e config ficam intactos
-#   --abrir      abre o painel "Soulseek Playlist" ao final
+#   --atualizar     troca o código já instalado pelo do repositório (guarda o antigo
+#                   em tools/.backup-<data>); playlists, downloads e config ficam intactos
+#   --abrir         abre o painel "Soulseek Playlist" ao final
+#   --sem-homebrew  não usa Homebrew nem Command Line Tools: baixa Python e ffmpeg
+#                   prontos para ~/.local/opt/soulseek-playlist (funciona em conta
+#                   comum, sem administrador). Padrão quando o Homebrew não está
+#                   instalado ou não é deste usuário.
+#   --trocar-conta  só troca a conta Soulseek no slskd.yml e reinicia o slskd
+#                   (o painel tem o mesmo recurso no botão "Conta Soulseek")
 #
 # Variáveis opcionais (lidas do ambiente, nunca gravadas em log):
 #   SOULSEEK_USUARIO, SOULSEEK_SENHA  conta Soulseek; sem elas, preencha no painel do slskd
@@ -31,6 +38,15 @@ KEYCHAIN_ITEM="slskd-painel-local"
 HERMES_URL="https://hermes-agent.nousresearch.com/install.sh"
 BREW=/opt/homebrew/bin/brew
 PY=/opt/homebrew/bin/python3.12
+# Modo sem administrador: Python e ffmpeg prontos, conferidos por SHA-256.
+FERRAMENTAS="$HOME/.local/opt/soulseek-playlist"
+PY_VERSAO="3.12.16"; PY_TAG="20261208"
+PY_SHA256="2489be68bae32f9537f3eea1942f975db9dde5d7b75da35e94adca97657e3c90"
+PY_URL="https://github.com/astral-sh/python-build-standalone/releases/download/${PY_TAG}/cpython-${PY_VERSAO}%2B${PY_TAG}-aarch64-apple-darwin-install_only.tar.gz"
+FFMPEG_URL="https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1"
+FFMPEG_SHA256="1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1"
+FFPROBE_SHA256="6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd"
+MODO=""; TROCAR_CONTA=0
 PENDENCIAS=""
 
 while [ $# -gt 0 ]; do
@@ -40,7 +56,10 @@ while [ $# -gt 0 ]; do
     --com-hermes) COM_HERMES=1 ;;
     --iniciar-slskd|--abrir) INICIAR=1 ;;
     --atualizar) ATUALIZAR=1 ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    --sem-homebrew) MODO=usuario ;;
+    --com-homebrew) MODO=homebrew ;;
+    --trocar-conta) TROCAR_CONTA=1 ;;
+    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
     *) echo "Opção desconhecida: $1" >&2; exit 2 ;;
   esac
   shift
@@ -56,6 +75,28 @@ fim() {
   passo "Pendências que só você pode fazer"
   if [ -n "$PENDENCIAS" ]; then printf '%s' "$PENDENCIAS"; else echo "  nenhuma"; fi
 }
+baixar_conferido() {  # baixar_conferido URL SHA256 DESTINO
+  curl -fL --retry 3 --progress-bar -o "$3" "$1"
+  local obtido
+  obtido=$(shasum -a 256 "$3" | awk '{print $1}')
+  [ "$obtido" = "$2" ] || { echo "SHA-256 não confere para $1 (obtido $obtido)" >&2; exit 1; }
+}
+pedir_conta() {  # pergunta a conta Soulseek no Terminal; senha não aparece na tela
+  echo
+  echo "  Conta Soulseek: se você ainda não tem, invente um nome e uma senha agora;"
+  echo "  a conta é criada no primeiro login. Se o nome já for de outra pessoa,"
+  echo "  o painel vai mostrar 'desconectada' e você troca no botão 'Conta Soulseek'."
+  local usuario senha senha2
+  read -r -p "  Nome de usuário Soulseek (Enter para pular): " usuario
+  [ -n "$usuario" ] || return 0
+  while true; do
+    read -r -s -p "  Senha: " senha; echo
+    read -r -s -p "  Repita a senha: " senha2; echo
+    [ -n "$senha" ] && [ "$senha" = "$senha2" ] && break
+    echo "  As senhas não conferem (ou estão vazias). Tente de novo."
+  done
+  export SOULSEEK_USUARIO="$usuario" SOULSEEK_SENHA="$senha"
+}
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"; fim' EXIT
 
@@ -67,22 +108,79 @@ ok "macOS $(sw_vers -productVersion), Apple Silicon, usuário $(whoami)"
 livre=$(df -g "$HOME" | awk 'NR==2{print $4}')
 if [ "${livre:-0}" -lt 10 ]; then aviso "só ${livre} GB livres; WAV ocupa ~50 MB por faixa"; else ok "${livre} GB livres"; fi
 
+if [ -z "$MODO" ]; then
+  # Homebrew só serve se for deste usuário (a pasta do Homebrew precisa aceitar gravação).
+  if [ -x "$BREW" ] && [ -w "$(dirname "$(dirname "$BREW")")" ]; then MODO=homebrew; else MODO=usuario; fi
+fi
+if [ "$MODO" = usuario ]; then
+  PY="$FERRAMENTAS/python/bin/python3.12"
+  ok "modo sem administrador: Python e ffmpeg vão para ${FERRAMENTAS/#$HOME/~}"
+else
+  ok "modo Homebrew"
+fi
+
+# Só trocar a conta Soulseek -----------------------------------------------------
+if [ "$TROCAR_CONTA" = 1 ]; then
+  passo "Trocar a conta Soulseek"
+  [ -f "$SLSKD_DADOS/slskd.yml" ] || { echo "slskd.yml não encontrado: instale primeiro." >&2; exit 1; }
+  [ -t 0 ] || { echo "Rode no Terminal: a senha é digitada aqui." >&2; exit 1; }
+  pedir_conta
+  [ -n "${SOULSEEK_USUARIO:-}" ] || { echo "Nada mudou."; exit 0; }
+  PYTROCA="$DESTINO/.venv/bin/python"; [ -x "$PYTROCA" ] || PYTROCA="$PY"
+  APP_DIR="$DESTINO/tools/canonical-app"; [ -f "$APP_DIR/slskd_conta.py" ] || APP_DIR="$PACOTE/app"
+  APP_DIR="$APP_DIR" "$PYTROCA" - <<'PYCONTA'
+import os, sys
+sys.path.insert(0, os.environ['APP_DIR'])
+import slskd_conta
+try:
+    slskd_conta.change(os.environ['SOULSEEK_USUARIO'], os.environ['SOULSEEK_SENHA'])
+except slskd_conta.ContaError as exc:
+    raise SystemExit(str(exc))
+PYCONTA
+  ok "conta Soulseek gravada e slskd reiniciado"
+  exit 0
+fi
+
 # 2. Command Line Tools ---------------------------------------------------------
 passo "2. Command Line Tools da Apple"
-if xcode-select -p >/dev/null 2>&1; then ok "$(xcode-select -p)"; else
-  humano "Rode 'xcode-select --install', conclua a janela do macOS e rode este script de novo."
+if [ "$MODO" = usuario ]; then ok "não são necessárias neste modo"
+elif xcode-select -p >/dev/null 2>&1; then ok "$(xcode-select -p)"; else
+  humano "Rode 'xcode-select --install', conclua a janela do macOS e rode este script de novo. Sem administrador? Use --sem-homebrew."
   exit 1
 fi
 
 # 3. Homebrew ------------------------------------------------------------------
 passo "3. Homebrew"
-if [ -x "$BREW" ]; then ok "$("$BREW" --version | head -1)"; else
-  humano "Instale o Homebrew pelo comando oficial de https://brew.sh (pede a senha do Mac) e rode este script de novo."
+if [ "$MODO" = usuario ]; then ok "não é necessário neste modo"
+elif [ -x "$BREW" ]; then ok "$("$BREW" --version | head -1)"; else
+  humano "Instale o Homebrew pelo comando oficial de https://brew.sh (pede a senha de administrador) e rode este script de novo, ou use --sem-homebrew."
   exit 1
 fi
 
 # 4. Python e ffmpeg -----------------------------------------------------------
 passo "4. Python 3.12 e ffmpeg"
+if [ "$MODO" = usuario ]; then
+  run mkdir -p "$FERRAMENTAS/ffmpeg"
+  if [ -x "$PY" ]; then ok "Python já instalado ($("$PY" --version 2>&1))"; else
+    if [ "$DRY_RUN" = 1 ]; then printf '  [dry-run] baixar Python %s e conferir o SHA-256\n' "$PY_VERSAO"; else
+      echo "  Baixando o Python $PY_VERSAO (~20 MB)…"
+      baixar_conferido "$PY_URL" "$PY_SHA256" "$TMP/python.tar.gz"
+      tar -xzf "$TMP/python.tar.gz" -C "$FERRAMENTAS"
+      ok "Python $("$PY" --version 2>&1 | awk '{print $2}') instalado, SHA-256 conferido"
+    fi
+  fi
+  for ferramenta in ffmpeg ffprobe; do
+    if [ -x "$FERRAMENTAS/ffmpeg/$ferramenta" ]; then ok "$ferramenta já instalado"; continue; fi
+    if [ "$DRY_RUN" = 1 ]; then printf '  [dry-run] baixar %s e conferir o SHA-256\n' "$ferramenta"; continue; fi
+    soma="$FFMPEG_SHA256"; [ "$ferramenta" = ffprobe ] && soma="$FFPROBE_SHA256"
+    echo "  Baixando o $ferramenta (~25 MB)…"
+    baixar_conferido "$FFMPEG_URL/$ferramenta.zip" "$soma" "$TMP/$ferramenta.zip"
+    unzip -o -q "$TMP/$ferramenta.zip" -d "$FERRAMENTAS/ffmpeg"
+    chmod 755 "$FERRAMENTAS/ffmpeg/$ferramenta"
+    xattr -d com.apple.quarantine "$FERRAMENTAS/ffmpeg/$ferramenta" 2>/dev/null || true
+    ok "$ferramenta instalado, SHA-256 conferido"
+  done
+else
 for formula in python@3.12 ffmpeg; do
   if "$BREW" list --versions "$formula" >/dev/null 2>&1; then
     ok "$("$BREW" list --versions "$formula")"
@@ -95,6 +193,7 @@ for bin in /opt/homebrew/bin/ffmpeg /opt/homebrew/bin/ffprobe "$PY"; do
   elif [ "$DRY_RUN" = 1 ]; then printf '  [dry-run] %s seria instalado pelo Homebrew\n' "$bin"
   else echo "Falta $bin" >&2; exit 1; fi
 done
+fi
 
 # 5. Código do app -------------------------------------------------------------
 passo "5. Código do app em $DESTINO"
@@ -165,6 +264,7 @@ if [ -f "$SLSKD_DADOS/slskd.yml" ]; then
   ok "slskd.yml já existe; mantido (credenciais e chave da API preservadas)"
 else
   run mkdir -p "$SLSKD_DADOS/logs"
+  if [ -z "${SOULSEEK_USUARIO:-}" ] && [ -t 0 ] && [ "$DRY_RUN" = 0 ]; then pedir_conta; fi
   if [ "$DRY_RUN" = 1 ]; then
     printf '  [dry-run] gerar slskd.yml com senha do painel e chave de API aleatórias\n'
   else
@@ -222,7 +322,7 @@ PYCONF
     ok "slskd.yml criado (chmod 600); senha do painel no Keychain, item '$KEYCHAIN_ITEM'"
   fi
   if [ -z "${SOULSEEK_USUARIO:-}" ]; then
-    humano "Abra http://127.0.0.1:5030 (usuário admin; senha: security find-generic-password -s $KEYCHAIN_ITEM -w), vá em Options e informe a conta Soulseek. Um nome novo cria a conta no primeiro login."
+    humano "Informe a conta Soulseek no painel, botão 'Conta Soulseek' no topo. Um nome novo cria a conta no primeiro acesso."
   fi
 fi
 
@@ -343,7 +443,7 @@ else
 fi
 
 passo "Resumo"
-ok "App em $DESTINO (python: $DESTINO/.venv/bin/python)"
+ok "App em $DESTINO (python: $DESTINO/.venv/bin/python; modo $MODO)"
 ok "slskd em $SLSKD_DIR; painel e API em http://127.0.0.1:5030 (só local)"
 echo "  Próximo passo: abra o app Soulseek Playlist (em ~/Applications), conecte a conta"
 echo "  Soulseek no painel do slskd e importe uma playlist pelo link do Spotify."

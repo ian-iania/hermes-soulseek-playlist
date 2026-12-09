@@ -74,8 +74,21 @@ class ServerTests(unittest.TestCase):
         def importer(base, link, destino):
             self.imported.append((link, destino))
             return {'pasta': 'X', 'faixas': 1}
+        self.changed = []
+        test = self
+
+        class Conta:
+            @staticmethod
+            def current_username():
+                return test.changed[-1][0] if test.changed else None
+
+            @staticmethod
+            def change(usuario, senha):
+                painel.slskd_conta.validate(usuario, senha)
+                test.changed.append((usuario, senha))
+                return usuario
         self.painel = painel.Painel(self.base, None, port=0, chooser=lambda initial: '/Users/x/DJ',
-                                    opener=self.opened.append, importer=importer)
+                                    opener=self.opened.append, importer=importer, conta=Conta)
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), painel.make_handler(self.painel))
         self.painel.port = self.server.server_address[1]
         self.server.RequestHandlerClass = painel.make_handler(self.painel)
@@ -133,6 +146,17 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.call('POST', '/api/rebuscar', {'pasta': 'Minha', 'posicoes': [1]})[0], 200)
         self.assertEqual(json.loads((self.root / retry_policy.REQUEST_FILE).read_text())['positions'], [1])
         self.assertEqual(self.call('POST', '/api/rebuscar', {'pasta': 'Minha', 'posicoes': ['x']})[0], 400)
+
+    def test_soulseek_account_form_never_returns_the_password(self):
+        status, result = self.call('POST', '/api/conta-soulseek', {'usuario': 'dj teste', 'senha': 's3gr3d0'})
+        self.assertEqual((status, result), (200, {'ok': True, 'usuario': 'dj teste'}))
+        self.assertEqual(self.changed, [('dj teste', 's3gr3d0')])
+        status, state = self.call('GET', '/api/estado')
+        self.assertEqual(state['slskd']['usuario'], 'dj teste')
+        self.assertNotIn('s3gr3d0', json.dumps(state))
+        status, result = self.call('POST', '/api/conta-soulseek', {'usuario': '', 'senha': 'x'})
+        self.assertEqual(status, 400)
+        self.assertIn('nome de usuário', result['erro'])
 
     def test_import_folder_picker_and_open(self):
         status, result = self.call('POST', '/api/escolher-pasta', {})
