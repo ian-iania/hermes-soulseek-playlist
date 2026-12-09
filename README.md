@@ -19,7 +19,7 @@ Você precisa de um Mac com chip Apple (M1 ou mais novo) e da conta de quem vai 
 
 3. **Quando o Terminal perguntar, informe a conta Soulseek.** Se ainda não tem uma, invente um nome e uma senha: a conta é criada no primeiro acesso. A senha não aparece enquanto você digita; é normal.
 
-No fim, o painel abre no navegador. Para atualizar no futuro, cole a mesma linha. Passo a passo detalhado e soluções para problemas: [Guia para iniciantes](docs/GUIA-INICIANTE.md).
+No fim, o painel abre no navegador. Para atualizar no futuro, cole a mesma linha. Passo a passo detalhado: [Guia para iniciantes](docs/GUIA-INICIANTE.md). Algo deu errado? [Problemas e soluções](docs/PROBLEMAS.md).
 
 ## O que o app faz
 
@@ -126,7 +126,7 @@ Cada arquivo baixado é conferido pela sua "impressão digital" (SHA-256); se n�
 | Não encontradas | Ninguém tinha a música nos 7 dias de tentativas |
 | Revisar versão | O título é ambíguo (por exemplo, "Mixed"): decida se quer essa faixa |
 
-O botão **Conta Soulseek**, no topo do painel, troca a conta. Use-o se aparecer "desconectada": quase sempre o nome escolhido já era de outra pessoa.
+O botão **Conta Soulseek**, no topo do painel, troca a conta. **Use a conta só neste app:** o Soulseek aceita uma conexão por conta, e abrir a mesma conta no SoulseekQt, no Nicotine+ ou em outro computador derruba este app. Se aparecer "desconectada" depois de já ter funcionado, feche o outro programa e clique em **Reconectar**; se nunca conectou, o nome escolhido provavelmente já era de outra pessoa.
 
 ## Perguntas rápidas
 
@@ -134,7 +134,7 @@ O botão **Conta Soulseek**, no topo do painel, troca a conta. Use-o se aparecer
 
 **Por que não um arquivo .zip?** No macOS 15 ou mais novo, um arquivo baixado pelo navegador precisa ser liberado em Ajustes do Sistema → Privacidade e Segurança antes de abrir. A linha no Terminal evita esses passos e serve também para atualizar.
 
-**Precisa de Spotify Premium?** Não. A playlist só precisa ser pública. O Spotify entrega no máximo as 100 primeiras músicas; o painel avisa quando a lista é maior.
+**Precisa de Spotify Premium?** Não. A playlist só precisa ser **pública**, ao menos durante a importação: o app lê a lista sem login e não enxerga playlists privadas. Depois de importada, ela pode voltar a privada. O Spotify entrega no máximo as 100 primeiras músicas; o painel avisa quando a lista é maior.
 
 **Funciona em Mac com processador Intel?** Não, só com chip Apple (M1 ou mais novo).
 
@@ -206,7 +206,7 @@ Versões fixadas: Python 3.12.16 ([python-build-standalone](https://github.com/a
 | `tools/run_playlist_monitor.py` | Lote longo pela linha de comando, sem painel |
 | `templates/` | Modelos de `criterios_busca.json` e `playlist.json` |
 | `hermes/` | Contexto do Hermes (`HERMES.md`), runbook e configuração de segurança |
-| `docs/` | Guia para iniciantes, arquitetura e reprodutibilidade |
+| `docs/` | Guia para iniciantes, problemas e soluções, arquitetura e reprodutibilidade |
 
 ### Testes
 

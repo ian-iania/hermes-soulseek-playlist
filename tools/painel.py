@@ -203,6 +203,12 @@ class Painel:
         current = self.worker.current if self.worker else None
         return painel_estado.playlist_state(self.root(pasta), now(), worker=current)
 
+    def _slskd_mudou(self):
+        if self.worker:
+            self.worker._api = None
+            self.worker.slskd['verificado_em'] = None  # reconsulta já no próximo pedido
+            self.worker.wake.set()
+
     def action(self, path, body):
         if path == '/api/importar':
             destino = str(body.get('destino') or '').strip()
@@ -212,11 +218,16 @@ class Painel:
                 saved = self.conta.change(body.get('usuario'), body.get('senha'))
             except slskd_conta.ContaError as exc:
                 raise ValueError(str(exc)) from None
-            if self.worker:
-                self.worker._api = None
-                self.worker.slskd['verificado_em'] = None  # reconsulta já no próximo pedido
-                self.worker.wake.set()
+            self._slskd_mudou()
             return {'ok': True, 'usuario': saved}
+        if path == '/api/reconectar':
+            # Mesma conta, slskd reiniciado: usado depois de fechar outro programa Soulseek.
+            try:
+                self.conta.restart()
+            except (slskd_conta.ContaError, OSError) as exc:
+                raise ValueError(str(exc)) from None
+            self._slskd_mudou()
+            return {'ok': True}
         if path == '/api/escolher-pasta':
             chosen = self.chooser(body.get('inicial') or str(Path.home() / 'Music'))
             return {'caminho': chosen, 'cancelado': chosen is None}

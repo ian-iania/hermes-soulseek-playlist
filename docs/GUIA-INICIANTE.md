@@ -57,7 +57,7 @@ Nome de usuário Soulseek (Enter para pular):
 ## Passo 5 — Baixar a primeira playlist
 
 1. No painel, clique em **+ Nova playlist**.
-2. Cole o link da playlist do Spotify (no Spotify: **⋯** → **Compartilhar** → **Copiar link**).
+2. Cole o link da playlist do Spotify (no Spotify: **⋯** → **Compartilhar** → **Copiar link**). A playlist precisa estar **pública**: o app não enxerga playlists privadas.
 3. Clique em **Escolher…** e escolha a pasta onde as músicas prontas vão ficar. Para criar uma pasta nova, use o botão **Nova Pasta** da janela.
 4. Clique em **Importar**, confira a lista e clique em **Iniciar downloads**.
 
@@ -75,12 +75,16 @@ O que cada número do painel quer dizer está no [README](../README.md#no-dia-a-
 
 ## Problemas comuns
 
+Os mais frequentes estão abaixo. Explicações completas, com causas e comandos de diagnóstico, em [Problemas e soluções](PROBLEMAS.md).
+
 | O que aparece | O que fazer |
 | --- | --- |
-| "Conta Soulseek desconectada" | O nome já é de outra pessoa ou a senha está errada. No painel, clique em **Conta Soulseek** (no topo) e informe outro nome ou a senha certa. |
+| "Conta Soulseek desconectada" depois de já ter funcionado | A mesma conta foi aberta em outro programa Soulseek (SoulseekQt, Nicotine+, outro computador). O Soulseek aceita uma conexão por conta. Feche o outro programa e clique em **Reconectar** no topo do painel. |
+| "Conta Soulseek desconectada" desde o começo | O nome já é de outra pessoa ou a senha está errada. No painel, clique em **Conta Soulseek** (no topo) e informe outro nome ou a senha certa. |
 | "Nenhuma conta Soulseek configurada" | Clique em **Conta Soulseek** e informe nome e senha. |
 | "slskd fora do ar" | Feche a aba do painel e abra o app **Soulseek Playlist** de novo. |
-| "Playlist não encontrada. Ela é pública?" | Torne a playlist pública no Spotify e tente de novo. |
+| "Playlist não encontrada" | O app só enxerga playlists **públicas**. No Spotify: **"…"** → **Tornar pública**, e importe de novo. Depois da importação ela pode voltar a privada. |
+| Muitas faixas em "Erro na busca" | A conta caiu durante as buscas. Quando o topo mostrar "Soulseek conectado", clique em **Rebuscar agora**. |
 | "Importadas 100 de N faixas" | O Spotify só entrega as 100 primeiras. Divida a playlist em partes de até 100. |
 | Muitas faixas em "Aguardando nova busca" | É normal: depende de quem está online. Deixe o Mac ligado; o app tenta sozinho por 7 dias. |
 | No Terminal: `command not found` ou nada acontece | A linha foi copiada pela metade. Copie de novo, do `/bin/bash` até o último `"`. |

@@ -24,6 +24,9 @@ USER_AGENTS = ('Mozilla/5.0 (Macintosh)',
                'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 '
                '(KHTML, like Gecko) Version/17.0 Safari/605.1.15')
 _ID = re.compile(r'^[A-Za-z0-9]{22}$')
+NOT_FOUND = ('Playlist não encontrada: o Spotify só mostra a lista se ela for pública. '
+             'No Spotify, abra a playlist, clique em "…" e escolha "Tornar pública" (pode voltar a '
+             'privada depois da importação). Se já for pública, confira o link.')
 
 
 class SpotifyImportError(ValueError):
@@ -56,7 +59,7 @@ def fetch_text(url, opener=None, timeout=20, user_agent=USER_AGENTS[0]):
     except Exception as exc:
         status = getattr(exc, 'code', None)
         if status == 404:
-            raise SpotifyImportError('Playlist não encontrada. Ela é pública?') from None
+            raise SpotifyImportError(NOT_FOUND) from None
         raise SpotifyImportError('Não foi possível acessar o Spotify (' + type(exc).__name__ + ').') from None
 
 
@@ -65,7 +68,15 @@ def parse_embed(page):
     if not match:
         raise SpotifyImportError('O Spotify não devolveu a lista. A playlist é pública?')
     try:
-        entity = json.loads(match.group(1))['props']['pageProps']['state']['data']['entity']
+        props = json.loads(match.group(1))['props']['pageProps']
+    except (ValueError, KeyError, TypeError):
+        raise SpotifyImportError('O formato da página do Spotify mudou; não consegui ler a lista.') from None
+    # Playlist privada, apagada ou link errado: o embed responde 200 com uma
+    # página "Page not found" (status 404 dentro dos dados), não um erro HTTP.
+    if isinstance(props, dict) and str(props.get('status')) == '404':
+        raise SpotifyImportError(NOT_FOUND)
+    try:
+        entity = props['state']['data']['entity']
     except (ValueError, KeyError, TypeError):
         raise SpotifyImportError('O formato da página do Spotify mudou; não consegui ler a lista.') from None
     if not isinstance(entity.get('trackList'), list):

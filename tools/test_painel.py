@@ -87,6 +87,10 @@ class ServerTests(unittest.TestCase):
                 painel.slskd_conta.validate(usuario, senha)
                 test.changed.append((usuario, senha))
                 return usuario
+
+            @staticmethod
+            def restart():
+                test.changed.append(('restart', None))
         self.painel = painel.Painel(self.base, None, port=0, chooser=lambda initial: '/Users/x/DJ',
                                     opener=self.opened.append, importer=importer, conta=Conta)
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), painel.make_handler(self.painel))
@@ -157,6 +161,17 @@ class ServerTests(unittest.TestCase):
         status, result = self.call('POST', '/api/conta-soulseek', {'usuario': '', 'senha': 'x'})
         self.assertEqual(status, 400)
         self.assertIn('nome de usuário', result['erro'])
+
+    def test_reconnect_restarts_slskd(self):
+        status, result = self.call('POST', '/api/reconectar', {})
+        self.assertEqual((status, result), (200, {'ok': True}))
+        self.assertEqual(self.changed, [('restart', None)])
+
+    def test_page_warns_about_private_playlists_and_shared_accounts(self):
+        page = (Path(painel.__file__).parent / 'painel' / 'index.html').read_text(encoding='utf-8')
+        self.assertIn('precisa estar pública', page)
+        self.assertIn('uma conexão por conta', page)
+        self.assertIn('docs/PROBLEMAS.md', page)
 
     def test_import_folder_picker_and_open(self):
         status, result = self.call('POST', '/api/escolher-pasta', {})

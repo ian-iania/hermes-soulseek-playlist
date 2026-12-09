@@ -392,6 +392,34 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(result['counts'], {'search_error': 1, 'notfound': 1, 'needs_review': 1})
             self.assertNotIn('SECRET-DO-NOT-LOG', json.dumps(result))
 
+    def test_soulseek_disconnection_stops_batch_and_keeps_tracks_pending(self):
+        tracks = [self.track(1), self.track(2), self.track(3)]
+        def transport(method, path, payload):
+            if path == 'application':
+                return {'server': {'isLoggedIn': False, 'state': 'Disconnected'}}
+            raise runner.ApiError(409)
+        with tempfile.TemporaryDirectory() as temp:
+            batch = runner.Runner(Path(temp), tracks, {'automatic_download_enabled': True},
+                                  api=runner.ApiClient(transport), matcher=lambda *a: [], max_wait=60)
+            searched = []
+            def find(track):
+                searched.append(track['position'])
+                raise runner.ApiError(409)
+            batch.find_candidates = find
+            result = batch.run(download=True)
+            self.assertEqual(searched, [1])  # parou na primeira falha, sem queimar a lista
+            self.assertEqual(result['counts'], {'pending': 3})
+            self.assertTrue(result['soulseek_disconnected'])
+            self.assertNotIn('error_type', result['tracks']['1'])
+
+    def test_logged_in_reads_slskd_state(self):
+        self.assertTrue(runner.ApiClient(lambda *a: {'server': {'isLoggedIn': True}}).logged_in())
+        self.assertFalse(runner.ApiClient(lambda *a: {'server': {'isLoggedIn': False}}).logged_in())
+        def down(*a):
+            raise runner.ApiError()
+        self.assertFalse(runner.ApiClient(down).logged_in())
+        self.assertIsNone(runner.ApiClient(lambda *a: None).logged_in())
+
     def test_stop_file_prevents_new_search_or_enqueue_and_preserves_pending(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

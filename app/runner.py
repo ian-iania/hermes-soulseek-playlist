@@ -155,6 +155,18 @@ class ApiClient:
         atomic_json(str(prefix) + '-responses.json', responses)
         return {'id': search_id, 'state': state, 'responses': responses}
 
+    def logged_in(self):
+        """True/False conforme o slskd está logado no Soulseek; False se o slskd não responde;
+        None se a resposta não diz (o chamador então não presume desconexão)."""
+        try:
+            state = self.request('GET', 'application')
+        except ApiError:
+            return False
+        server = state.get('server') if isinstance(state, dict) else None
+        if not isinstance(server, dict) or 'isLoggedIn' not in server:
+            return None
+        return bool(server['isLoggedIn'])
+
     def cancel(self, username, transfer_id):
         """Cancela e remove um download da fila do slskd (DELETE transfers/downloads/{username}/{id})."""
         return self.request('DELETE', 'transfers/downloads/' + quote(username, safe='') + '/'
@@ -336,6 +348,7 @@ class Runner:
                  clock=time.time, sleep=time.sleep, max_outstanding=8, stall_timeout=180, max_wait=600):
         self.root, self.tracks, self.criteria = Path(root), tracks, criteria
         self.api, self.matcher = api, matcher
+        self.disconnected = False
         if isinstance(self.api, ApiClient):
             self.api.playlist_folder = self.root.name
         from matching import format_order, playlist_candidates
@@ -360,6 +373,7 @@ class Runner:
 
     def summary(self, records):
         return {'schema_version': 1, 'total': len(self.tracks), 'tracks': records,
+                'soulseek_disconnected': bool(self.disconnected),
                 'counts': dict(Counter(r['status'] for r in records.values())),
                 'already_in_external_library': sum(bool(r.get('exists_in_other_library')) for r in records.values()),
                 'covered_count': sum(r['status'] == 'completed_verified' or bool(r.get('exists_in_other_library')) for r in records.values()),
@@ -457,6 +471,14 @@ class Runner:
                 try:
                     pool = self.find_candidates(track)
                 except Exception as exc:
+                    if self.soulseek_offline():
+                        # A conta caiu (outro programa entrou com ela, rede...). Não é erro da
+                        # faixa: ela continua "pendente" e o lote para; o painel retoma quando
+                        # a conta voltar, em vez de marcar a lista inteira como erro.
+                        record.pop('error_type', None)
+                        self.disconnected = True
+                        self.save()
+                        break
                     record['status'] = 'search_error'
                     record['error_type'] = type(exc).__name__
                     self.save()
@@ -470,7 +492,7 @@ class Runner:
             self.poll_active(selected)
             self.fill_slots(selected)
         deadline = self.clock() + self.max_wait
-        while self.clock() < deadline and not self.stop_requested():
+        while self.clock() < deadline and not self.stop_requested() and not self.disconnected:
             self.poll_active(selected)
             self.fill_slots(selected)
             if not any(self.active(records[str(t['position'])]) and
@@ -483,6 +505,10 @@ class Runner:
                 record['status'] = 'queued_pending'
         self.save()
         return self.summary(records)
+
+    def soulseek_offline(self):
+        check = getattr(self.api, 'logged_in', None)
+        return bool(check) and check() is False
 
     def stop_requested(self):
         return self.stopped or (self.root / 'PARAR').exists()
