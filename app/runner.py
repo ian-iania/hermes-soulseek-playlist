@@ -155,6 +155,11 @@ class ApiClient:
         atomic_json(str(prefix) + '-responses.json', responses)
         return {'id': search_id, 'state': state, 'responses': responses}
 
+    def cancel(self, username, transfer_id):
+        """Cancela e remove um download da fila do slskd (DELETE transfers/downloads/{username}/{id})."""
+        return self.request('DELETE', 'transfers/downloads/' + quote(username, safe='') + '/'
+                            + quote(transfer_id, safe='') + '?remove=true')
+
     def enqueue(self, candidate, search_id, track, batch_id=None):
         batch_id = batch_id or str(uuid.uuid4())
         payload = {
@@ -331,6 +336,10 @@ class Runner:
         self.validator = validator or AudioValidator()
         self.clock, self.sleep = clock, sleep
         self.max_outstanding, self.stall_timeout, self.max_wait = max_outstanding, stall_timeout, max_wait
+        output_dir = criteria.get('output_dir')
+        if output_dir and not Path(output_dir).expanduser().is_absolute():
+            raise ValueError('output_dir deve ser um caminho absoluto')
+        self.output_dir = Path(output_dir).expanduser() if output_dir else self.root / 'Prontas para Rekordbox'
         self.stopped = False
 
     def summary(self, records):
@@ -660,7 +669,7 @@ class Runner:
         source = self.source_path(track, candidate)
         profile = self.criteria['delivery']['portable_copy_profile']
         try:
-            result = self.validator.deliver(source, candidate, track, self.root / 'Prontas para Rekordbox',
+            result = self.validator.deliver(source, candidate, track, self.output_dir,
                                             profile, existing=record if record.get('final_path') else None)
         except Exception as exc:
             self.fail_candidate(record, 'validation_failed', type(exc).__name__)
