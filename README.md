@@ -1,121 +1,228 @@
-# Hermes + Soulseek-Playlist
+# Soulseek Playlist
 
-Cole o link de uma playlist pública do Spotify e escolha uma pasta: o app busca cada faixa na rede Soulseek, escolhe o arquivo certo por regras estritas, valida o áudio e salva WAV ou MP3 320 prontos para o Rekordbox. Um painel no navegador mostra o que já baixou, o que está na fila e o que vai ser buscado de novo. O [Hermes Agent](https://hermes-agent.nousresearch.com/) é opcional, para operar tudo por conversa.
+Cole o link de uma playlist do Spotify e escolha uma pasta: o app procura cada música na rede Soulseek, confere a qualidade e salva WAV ou MP3 320 prontos para usar no Rekordbox. Um painel no navegador mostra o que já baixou, o que está na fila e o que será procurado de novo.
 
-> O Soulseek é uma rede de compartilhamento entre pessoas. Baixar apenas o que você tem direito de usar é responsabilidade de quem opera a máquina.
-
-**Nunca usou o Terminal, git ou Homebrew? Siga o [Guia para iniciantes](docs/GUIA-INICIANTE.md):** baixar o ZIP, dois cliques em `Instalar.command`, pronto. Funciona em conta comum do Mac, sem administrador.
+> O Soulseek é uma rede de compartilhamento entre pessoas. Baixar apenas o que você tem direito de usar é responsabilidade de quem usa o app.
 
 ![Painel do Soulseek Playlist com dados de exemplo](docs/painel.png)
 
-## Como funciona
+## Instalar em 3 passos
+
+Você precisa de um Mac com chip Apple (M1 ou mais novo) e da conta de quem vai usar o app, normalmente o dono do Mac. Não precisa saber programar.
+
+1. **Abra o Terminal:** aperte **Command + espaço**, digite `Terminal` e aperte **Enter**.
+2. **Copie a linha abaixo, cole no Terminal e aperte Enter:**
+
+   ```bash
+   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/ian-iania/hermes-soulseek-playlist/main/instalar-web.sh)"
+   ```
+
+3. **Quando o Terminal perguntar, informe a conta Soulseek.** Se ainda não tem uma, invente um nome e uma senha: a conta é criada no primeiro acesso. A senha não aparece enquanto você digita; é normal.
+
+No fim, o painel abre no navegador. Para atualizar no futuro, cole a mesma linha. Passo a passo detalhado e soluções para problemas: [Guia para iniciantes](docs/GUIA-INICIANTE.md).
+
+## O que o app faz
+
+```mermaid
+flowchart LR
+    S["Sua playlist<br/>no Spotify"] -->|"1. lê a lista"| A["Soulseek Playlist<br/>no seu Mac"]
+    A -->|"2. procura cada música"| R["Rede Soulseek<br/>computadores de outras pessoas"]
+    R -->|"3. envia o arquivo"| A
+    A -->|"4. confere e salva"| P["Sua pasta de músicas<br/>WAV ou MP3 320"]
+    P -->|"5. você usa"| D["Rekordbox"]
+```
+
+Pense no Soulseek como uma biblioteca enorme em que cada pessoa empresta músicas direto do próprio computador. O app faz o trabalho chato: procura música por música, escolhe quem tem a versão certa, espera na fila, baixa, confere e guarda na pasta que você escolheu.
+
+## A vida de uma música
+
+Cada música da playlist passa por estas etapas. Os nomes nas caixas são os mesmos que aparecem no painel.
 
 ```mermaid
 flowchart TD
-    U[Você] -->|link do Spotify, pasta, botões| P[Painel<br/>127.0.0.1:5031]
-    U -.->|opcional, por conversa| H[Hermes Agent]
-    P --> I[Importador<br/>página pública do Spotify]
-    P --> W[Worker<br/>runner + re-busca]
-    H -.-> W
-    W -->|API REST 127.0.0.1:5030| S[slskd local]
-    S -->|P2P| N[Rede Soulseek]
-    W -->|valida com ffprobe/ffmpeg| R[Pasta escolhida<br/>WAV 16/44,1 ou MP3 320]
+    L["Ainda não buscada"] --> B["Procurando na rede"]
+    B -->|"alguém tem a versão certa"| F["Na fila<br/>de quem tem a música"]
+    B -->|"ninguém tem agora"| E["Aguardando nova busca"]
+    F --> X["Baixando"]
+    X --> C{"O arquivo confere?"}
+    C -->|"sim"| P["Pronta<br/>já na sua pasta"]
+    C -->|"não"| O["Tenta outra pessoa"]
+    O --> F
+    F -->|"ninguém responde por 6 h"| E
+    E -->|"tenta de novo sozinho"| B
+    E -->|"7 dias sem sucesso"| N["Não encontrada<br/>botão Rebuscar tenta de novo"]
 ```
 
-Para cada faixa, o runner:
+### Por que algumas músicas demoram
 
-1. busca no slskd por artista + título;
-2. aceita só candidatos com título e versão exatos, duração dentro de ±6 s e formato permitido pela playlist (MP3 só se for 320 kbps CBR);
-3. enfileira o download, só depois de você clicar em "Iniciar downloads";
-4. valida o arquivo recebido (codec, todos os frames do MP3, hash) e salva na pasta que você escolheu, numa subpasta com o nome da playlist.
+Quem tem a música pode estar com o computador desligado agora e ligado à noite. Por isso uma falha não é o fim: o app tenta de novo sozinho, com intervalos cada vez maiores, para não sobrecarregar a rede.
 
-Detalhes em [docs/arquitetura.md](docs/arquitetura.md).
+| Tentativa | Quando |
+| --- | --- |
+| 2ª | 30 min depois da primeira falha |
+| 3ª | 1 h depois |
+| 4ª | 2 h depois |
+| 5ª | 4 h depois |
+| Daí em diante | a cada 6 h, até completar 7 dias |
 
-## Re-busca
+O botão **Rebuscar agora** do painel tenta na hora, para todas as músicas ou para uma só. Deixe o Mac ligado e acordado enquanto baixa.
 
-Quem compartilha uma faixa pode estar offline agora e online à noite. Por isso uma falha não é o fim:
+### O que o app confere em cada arquivo
 
-- **Automática:** a faixa que não foi achada, falhou no download ou teve o arquivo reprovado volta para a busca depois de 30 min, 1 h, 2 h, 4 h e, daí em diante, a cada 6 h, por 7 dias desde a primeira falha. Uma fila remota parada há 6 h sem nenhum byte é cancelada e volta para a busca.
-- **Manual:** o botão "Rebuscar agora" (geral ou por faixa) atende no próximo ciclo e reabre a janela de 7 dias.
+- **A versão certa:** "Extended Mix" não é "Radio Edit". Título e versão precisam bater, e a duração pode variar no máximo 6 segundos.
+- **A qualidade real:** MP3 só se for 320 kbps de verdade em todo o arquivo; o app lê o arquivo inteiro, não confia no nome. Arquivos sem perda de qualidade viram WAV.
+- **O arquivo inteiro:** um arquivo que não abre até o fim é recusado e o app tenta outra pessoa.
 
-O painel mostra quantas faixas voltaram à fila, quantas aguardam nova busca e quando será a próxima.
+Por isso algumas músicas ficam como "não encontradas": o app prefere não baixar a versão errada.
 
-## Pré-requisitos
+## A instalação, item a item
 
-| Item | Obrigatório? | Observação |
-| --- | --- | --- |
-| Mac com Apple Silicon | Sim | O app usa o ffmpeg em `/opt/homebrew/bin` |
-| Homebrew e Command Line Tools | Não | Usados se já estiverem instalados e forem deste usuário; senão o instalador baixa Python e ffmpeg prontos para a pasta do usuário |
-| Conta Soulseek | Sim | Gratuita: escolha um nome livre e uma senha no primeiro login. Uma conta só fica conectada em um cliente por vez. |
-| Rede que permita P2P | Sim | O slskd escuta na porta 50300 |
-| Playlist pública no Spotify | Sim | Sem login nem chave de API. Privadas não funcionam. |
-| Assinatura ChatGPT Plus/Pro, ou chave de API | Só com Hermes | Usada pelo Hermes. Não use OAuth de Claude Pro/Max. |
+A linha que você cola no Terminal faz o seguinte:
 
-## Instalação
+```mermaid
+flowchart TD
+    T["Você cola a linha no Terminal"] --> C1["Baixa o código do app do GitHub"]
+    C1 --> C2["Confere o Mac: chip Apple e espaço livre"]
+    C2 --> C3["Baixa Python e ffmpeg prontos<br/>e confere a assinatura de cada arquivo"]
+    C3 --> C4["Baixa o slskd<br/>e confere a assinatura"]
+    C4 --> C5["Pergunta sua conta Soulseek"]
+    C5 --> C6["Roda os testes do app"]
+    C6 --> C7["Cria o app Soulseek Playlist"]
+    C7 --> C8["Abre o painel no navegador"]
+```
+
+| Item | Para que serve | Onde fica | Espaço |
+| --- | --- | --- | --- |
+| Código do app e painel | Procura, baixa, confere e mostra o progresso | `~/Music/Soulseek-Playlist/tools` | < 1 MB |
+| Python 3.12 | Linguagem em que o app foi escrito | `~/.local/opt/soulseek-playlist/python` | ~65 MB |
+| ffmpeg e ffprobe | Leem e convertem o áudio na conferência | `~/.local/opt/soulseek-playlist/ffmpeg` | ~130 MB |
+| slskd | Programa que conversa com a rede Soulseek | `~/.local/opt/slskd` | ~140 MB |
+| Configuração do slskd | Guarda sua conta Soulseek | `~/Library/Application Support/slskd` | < 1 MB |
+| App **Soulseek Playlist** | Liga tudo e abre o painel com um clique | `~/Applications` | < 1 MB |
+
+No total são uns 350 MB, mais as músicas: WAV ocupa ~50 MB por faixa e MP3 ~10 MB.
+
+O que **não** acontece:
+- não pede a senha do Mac;
+- não instala Homebrew, git nem Xcode (se o Homebrew já estiver instalado, o app usa o Python e o ffmpeg dele);
+- não mexe nos outros usuários do Mac;
+- nada inicia sozinho quando o Mac liga.
+
+Cada arquivo baixado é conferido pela sua "impressão digital" (SHA-256); se não bater, a instalação para.
+
+## No dia a dia
+
+1. Abra o app **Soulseek Playlist**: **Command + espaço**, digite `Soulseek Playlist` e aperte **Enter**.
+2. Clique em **+ Nova playlist**, cole o link da playlist do Spotify (no Spotify: **⋯** → **Compartilhar** → **Copiar link**) e clique em **Escolher…** para escolher ou criar a pasta das músicas.
+3. Clique em **Importar**, confira a lista e clique em **Iniciar downloads**.
+
+| No painel | Significa |
+| --- | --- |
+| Prontas | Baixadas, conferidas e já na sua pasta |
+| Baixando agora / Na fila | Em andamento; "sem resposta" é quem tem a música e ainda não liberou o envio |
+| Ainda não buscadas | Esperando a vez de procurar |
+| Aguardando nova busca | Não deu certo agora; o app tenta de novo sozinho |
+| Voltaram à fila | Falharam antes e estão sendo tentadas de novo |
+| Não encontradas | Ninguém tinha a música nos 7 dias de tentativas |
+| Revisar versão | O título é ambíguo (por exemplo, "Mixed"): decida se quer essa faixa |
+
+O botão **Conta Soulseek**, no topo do painel, troca a conta. Use-o se aparecer "desconectada": quase sempre o nome escolhido já era de outra pessoa.
+
+## Perguntas rápidas
+
+**É seguro colar uma linha no Terminal?** A linha baixa o código público deste repositório e roda o instalador; é o mesmo jeito que o próprio Homebrew usa. O código está aberto para quem quiser ler, e os programas baixados são conferidos pela assinatura.
+
+**Por que não um arquivo .zip?** No macOS 15 ou mais novo, um arquivo baixado pelo navegador precisa ser liberado em Ajustes do Sistema → Privacidade e Segurança antes de abrir. A linha no Terminal evita esses passos e serve também para atualizar.
+
+**Precisa de Spotify Premium?** Não. A playlist só precisa ser pública. O Spotify entrega no máximo as 100 primeiras músicas; o painel avisa quando a lista é maior.
+
+**Funciona em Mac com processador Intel?** Não, só com chip Apple (M1 ou mais novo).
+
+**E o Hermes?** É um assistente de IA opcional, para operar o app conversando. Não é necessário. Veja [hermes/RUNBOOK.md](hermes/RUNBOOK.md).
+
+## Glossário
+
+| Palavra | O que é |
+| --- | --- |
+| Soulseek | Rede gratuita em que pessoas compartilham músicas direto do computador |
+| slskd | Programa que conecta o seu Mac à rede Soulseek |
+| ffmpeg | Ferramenta que lê e converte arquivos de áudio |
+| Python | Linguagem de programação em que o app foi escrito |
+| Terminal | App do Mac para digitar comandos (em Aplicativos → Utilitários) |
+| SHA-256 | "Impressão digital" de um arquivo; se um byte mudar, ela muda |
+| WAV / MP3 320 | Formatos de áudio: WAV sem perda de qualidade; MP3 320 kbps comprimido com alta qualidade |
+| Rekordbox | Software de DJ da Pioneer onde as músicas são usadas |
+
+---
+
+## Para quem é técnico
+
+### Como funciona por dentro
+
+```mermaid
+flowchart TD
+    U[Usuário] -->|link do Spotify, pasta, botões| P[Painel<br/>127.0.0.1:5031]
+    U -.->|opcional, por conversa| H[Hermes Agent]
+    P --> I[spotify_import<br/>página pública do Spotify]
+    P --> W[Worker<br/>runner + retry_policy]
+    H -.-> W
+    W -->|API REST 127.0.0.1:5030| S[slskd]
+    S -->|P2P| N[Rede Soulseek]
+    W -->|ffprobe/ffmpeg| R[Pasta escolhida]
+```
+
+Detalhes, segurança do painel e escolhas de projeto em [docs/arquitetura.md](docs/arquitetura.md); reprodutibilidade em [docs/reprodutibilidade.md](docs/reprodutibilidade.md).
+
+### Instalar a partir do git
 
 ```bash
 git clone https://github.com/ian-iania/hermes-soulseek-playlist.git
 cd hermes-soulseek-playlist
-bash instalar.sh --dry-run        # mostra o que vai fazer, sem mudar nada
-bash instalar.sh --abrir          # instala e abre o painel
+bash instalar.sh --dry-run    # mostra o que vai fazer
+bash instalar.sh --abrir
 ```
 
-Sem git, baixe o ZIP pelo botão **Code** e dê dois cliques em `Instalar.command` (veja o [guia](docs/GUIA-INICIANTE.md)).
+| Opção | Efeito |
+| --- | --- |
+| `--abrir` | Abre o painel no fim |
+| `--atualizar` | Troca o código de uma instalação anterior; o antigo vai para `tools/.backup-<data>` |
+| `--com-hermes` | Instala também o Hermes Agent |
+| `--sem-homebrew` / `--com-homebrew` | Força como obter Python e ffmpeg (padrão: Homebrew se existir e for gravável pelo usuário; senão downloads conferidos) |
+| `--trocar-conta` | Troca a conta Soulseek pelo Terminal (o painel tem o mesmo botão) |
+| `--dry-run` | Só mostra o que faria |
 
-Opções: `--com-hermes` instala também o Hermes; `--atualizar` troca o código de uma instalação anterior (o antigo fica em `tools/.backup-<data>`; playlists, downloads e configuração não mudam); `--sem-homebrew` ou `--com-homebrew` escolhem como obter Python e ffmpeg; `--trocar-conta` troca só a conta Soulseek. O script pode ser rodado de novo sem risco. Ele:
+Pela linha única, opções vão depois de `_`: `/bin/bash -c "$(curl -fsSL …/instalar-web.sh)" _ --com-hermes`. A variável `SOULSEEK_REF` escolhe outro branch ou tag.
 
-- confere o Mac e obtém Python 3.12 e ffmpeg: pelo Homebrew, se ele existir e for deste usuário; senão, sem administrador, baixa o Python do [python-build-standalone](https://github.com/astral-sh/python-build-standalone) e o ffmpeg assinado de [ffmpeg.martin-riedl.de](https://ffmpeg.martin-riedl.de) para `~/.local/opt/soulseek-playlist`, conferindo o SHA-256 de cada um;
-- copia o app e o painel para `~/Music/Soulseek-Playlist`, cria uma venv e roda os testes offline;
-- baixa o slskd 0.26.2 do GitHub e confere o SHA-256 oficial;
-- pergunta a conta Soulseek (a senha não aparece na tela) e gera `slskd.yml` com chave de API e senha aleatórias (a senha do painel do slskd vai para o Keychain);
-- cria o app **Soulseek Playlist** em `~/Applications`, que sobe o slskd e o painel e abre o navegador.
+Versões fixadas: Python 3.12.16 ([python-build-standalone](https://github.com/astral-sh/python-build-standalone) 20261208), ffmpeg 9.1 ([ffmpeg.martin-riedl.de](https://ffmpeg.martin-riedl.de), assinado), slskd 0.26.2. Para trocar, mude URL e SHA-256 no `instalar.sh`.
 
-No final, ele lista o que só você pode fazer.
-
-Já instalou a versão anterior? Atualize com:
-
-```bash
-cd hermes-soulseek-playlist && git pull && bash instalar.sh --atualizar --abrir
-```
-
-## Uso
-
-1. Abra **Soulseek Playlist** em `~/Applications` (ou pelo Spotlight).
-2. Se o topo do painel disser "Conta Soulseek desconectada", rode `bash instalar.sh --trocar-conta` (ou dê dois cliques em `Trocar conta Soulseek.command`) e informe outra conta ou a senha certa.
-3. Clique em **+ Nova playlist**, cole o link da playlist e clique em **Escolher…** para escolher ou criar a pasta onde as faixas prontas vão ficar.
-4. Confira a lista e clique em **Iniciar downloads**. Dá para pausar e retomar a qualquer momento.
-
-O painel e os downloads funcionam enquanto o app estiver aberto e o Mac acordado. Com o Hermes: `cd ~/Music/Soulseek-Playlist && hermes --tui` e peça, por exemplo, "importe esta playlist e comece um piloto de uma faixa".
-
-## Estrutura
+### Estrutura
 
 | Caminho | Conteúdo |
 | --- | --- |
+| `instalar-web.sh` | Instalação em uma linha: baixa o código e chama o `instalar.sh` |
 | `instalar.sh` | Instalador para macOS Apple Silicon |
-| `Instalar.command`, `Trocar conta Soulseek.command` | Atalhos de clique duplo para quem não usa o Terminal |
-| `app/` | Runner, matching, importador do Spotify, política de re-busca e estado do painel, com testes |
-| `tools/painel.py`, `tools/painel/` | Servidor local, worker e a página do painel |
+| `app/` | Runner, matching, importador do Spotify, re-busca, conta Soulseek e estado do painel, com testes |
+| `tools/painel.py`, `tools/painel/` | Servidor local, worker e página do painel |
 | `tools/run_playlist_monitor.py` | Lote longo pela linha de comando, sem painel |
 | `templates/` | Modelos de `criterios_busca.json` e `playlist.json` |
 | `hermes/` | Contexto do Hermes (`HERMES.md`), runbook e configuração de segurança |
-| `docs/` | Guia para iniciantes, arquitetura e notas de reprodutibilidade |
+| `docs/` | Guia para iniciantes, arquitetura e reprodutibilidade |
 
-## Testes
+### Testes
 
 ```bash
-(cd app && python3 -m unittest -q)                                          # 100 testes
-(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 15 testes
+(cd app && python3 -m unittest -q)                                          # 105 testes
+(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 16 testes
 ```
 
-Quatro testes usam o ffmpeg real (variável `SOULSEEK_FFMPEG`, a cópia em `~/.local/opt/soulseek-playlist`, o Homebrew ou o PATH). Os demais rodam sem rede e sem ffmpeg.
+Quatro testes usam o ffmpeg real (`SOULSEEK_FFMPEG`, a cópia em `~/.local/opt/soulseek-playlist`, o Homebrew ou o PATH). Os demais rodam sem rede e sem ffmpeg.
 
-## Limitações conhecidas
+### Limitações conhecidas
 
-- Só macOS com Apple Silicon. O instalador sem administrador fixa Python 3.12.16 e ffmpeg 9.1; versões novas entram trocando URL e SHA-256 no `instalar.sh`.
-- O Spotify entrega no máximo as 100 primeiras faixas de uma playlist; o app avisa quando a lista foi cortada.
-- A lista é lida da página pública do Spotify, não da API oficial (que, desde 2026, só devolve faixas de playlists do próprio usuário). Se o Spotify mudar a página, a importação pode parar até o código ser ajustado.
-- Títulos com versão ("2009 Remaster", "Extended Mix") exigem arquivo com a mesma versão; isso evita baixar a versão errada, mas aumenta as não encontradas.
-- O seletor de pasta é a janela nativa do macOS; em outros sistemas, digite o caminho.
+- Só macOS com Apple Silicon.
+- O Spotify entrega no máximo as 100 primeiras faixas de uma playlist pública. A lista vem da página pública, não da API oficial (que, desde 2026, só devolve faixas de playlists do próprio usuário); se o Spotify mudar a página, a importação pode parar até o código ser ajustado.
+- Títulos com versão ("2009 Remaster", "Extended Mix") exigem arquivo com a mesma versão: evita a versão errada, mas aumenta as não encontradas.
+- O `progresso.json` grava caminhos absolutos: uma playlist em andamento não muda de máquina sem ajuste.
 - Compatibilidade com equipamentos de DJ específicos não é verificada; o perfil WAV 16-bit/44,1 kHz é conservador.
 
 ## Licença

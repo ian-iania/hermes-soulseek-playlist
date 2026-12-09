@@ -83,6 +83,7 @@ dialog input { width: 100%; font: inherit; padding: 7px 10px; border: 1px solid 
   <span class="pill" id="slskd"><span class="dot"></span><span>Verificando o slskd…</span></span>
   <span class="pill" id="worker" hidden></span>
   <span class="spacer"></span>
+  <button id="conta">Conta Soulseek</button>
   <button class="primary" id="nova">+ Nova playlist</button>
 </header>
 <main>
@@ -106,6 +107,22 @@ dialog input { width: 100%; font: inherit; padding: 7px 10px; border: 1px solid 
     <div class="acoes" style="justify-content:flex-end">
       <button type="button" id="cancelar">Cancelar</button>
       <button type="button" class="primary" id="importar">Importar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-conta">
+  <form method="dialog">
+    <h3 style="margin:0 0 4px">Conta Soulseek</h3>
+    <div class="ajuda">Ainda não tem conta? Invente um nome (de preferência com números) e uma senha: a conta é criada no primeiro acesso. Se o nome já for de outra pessoa, o topo do painel continua mostrando "desconectada"; aí é só escolher outro.</div>
+    <label for="conta-usuario">Nome de usuário</label>
+    <input id="conta-usuario" autocomplete="off" maxlength="30">
+    <label for="conta-senha">Senha</label>
+    <input id="conta-senha" type="password" autocomplete="new-password">
+    <div id="msg-conta"></div>
+    <div class="acoes" style="justify-content:flex-end">
+      <button type="button" id="conta-cancelar">Cancelar</button>
+      <button type="button" class="primary" id="conta-salvar">Salvar e conectar</button>
     </div>
   </form>
 </dialog>
@@ -146,9 +163,10 @@ async function api(path, body) {
 function desenharTopo() {
   const s = estado.slskd, pill = document.getElementById('slskd');
   const [cor, texto] = !s.online ? ['var(--critical)', 'slskd fora do ar: abra o slskd'] :
-    !s.logado ? ['var(--warning)', 'Conta Soulseek desconectada: abra o painel do slskd'] : ['var(--good)', 'Soulseek conectado'];
+    !s.logado ? ['var(--warning)', s.usuario ? `Conta Soulseek "${s.usuario}" desconectada` : 'Nenhuma conta Soulseek configurada'] :
+    ['var(--good)', 'Soulseek conectado' + (s.usuario ? ' como ' + s.usuario : '')];
   pill.replaceChildren(dot(cor), el('span', {}, texto));
-  if (s.online && !s.logado) pill.append(el('a', { href: 'http://127.0.0.1:5030/', target: '_blank', rel: 'noopener', style: 'margin-left:6px' }, 'abrir'));
+  if (s.online && !s.logado) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: abrirConta }, 'Configurar conta'));
   const w = document.getElementById('worker');
   w.hidden = !estado.worker.atual && !estado.worker.ultimo_erro;
   w.replaceChildren(estado.worker.atual ? 'Trabalhando em: ' + estado.worker.atual : 'Aviso: ' + (estado.worker.ultimo_erro || ''));
@@ -281,6 +299,28 @@ document.getElementById('importar').onclick = async () => {
     await atualizar();
     if (r.cortada) alert(`Importadas ${r.faixas} de ${r.total_publico} faixas: o Spotify só entrega as 100 primeiras.`);
   } catch (e) { msg.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); }
+  finally { botao.disabled = false; }
+};
+const dlgConta = document.getElementById('dlg-conta'), msgConta = document.getElementById('msg-conta');
+function abrirConta() {
+  msgConta.replaceChildren();
+  document.getElementById('conta-usuario').value = (estado && estado.slskd.usuario) || '';
+  document.getElementById('conta-senha').value = '';
+  dlgConta.showModal();
+}
+document.getElementById('conta').onclick = abrirConta;
+document.getElementById('conta-cancelar').onclick = () => dlgConta.close();
+document.getElementById('conta-salvar').onclick = async () => {
+  const usuario = document.getElementById('conta-usuario').value.trim(), senha = document.getElementById('conta-senha').value;
+  if (!usuario || !senha) { msgConta.replaceChildren(el('div', { class: 'aviso erro' }, 'Informe o nome e a senha.')); return; }
+  const botao = document.getElementById('conta-salvar');
+  botao.disabled = true;
+  try {
+    await api('/api/conta-soulseek', { usuario, senha });
+    document.getElementById('conta-senha').value = '';
+    msgConta.replaceChildren(el('div', { class: 'aviso' }, 'Conta gravada. O slskd está reiniciando: em até um minuto o topo deve mostrar "Soulseek conectado".'));
+    setTimeout(() => { dlgConta.close(); atualizar(); }, 2500);
+  } catch (e) { msgConta.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); }
   finally { botao.disabled = false; }
 };
 try { document.getElementById('destino').value = localStorage.getItem('destino') || ''; } catch (e) {}

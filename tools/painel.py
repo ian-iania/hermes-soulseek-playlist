@@ -25,6 +25,7 @@ for candidate in (HERE / 'canonical-app', HERE.parent / 'app'):
 
 import painel_estado  # noqa: E402
 import retry_policy  # noqa: E402
+import slskd_conta  # noqa: E402
 import runner  # noqa: E402
 import spotify_import  # noqa: E402
 
@@ -172,9 +173,10 @@ def choose_folder(initial=None, run=subprocess.run):
 
 
 class Painel:
-    def __init__(self, base, worker, port=PORT, chooser=choose_folder, opener=None, importer=None):
+    def __init__(self, base, worker, port=PORT, chooser=choose_folder, opener=None, importer=None, conta=None):
         self.base, self.worker, self.port = Path(base).expanduser(), worker, port
         self.chooser, self.importer = chooser, importer or spotify_import.create_project
+        self.conta = conta or slskd_conta
         self.opener = opener or (lambda path: subprocess.run(['open', str(path)], check=False))
 
     def root(self, pasta):
@@ -191,7 +193,8 @@ class Painel:
             state = painel_estado.playlist_state(root, now(), worker=current)
             state.pop('faixas')
             summaries.append(state)
-        slskd = self.worker.refresh_slskd() if self.worker else {'online': False, 'logado': False}
+        slskd = dict(self.worker.refresh_slskd() if self.worker else {'online': False, 'logado': False})
+        slskd['usuario'] = self.conta.current_username()
         return {'base': str(self.base), 'slskd': slskd, 'playlists': summaries, 'agora': now(),
                 'worker': {'atual': current, 'ultimo_ciclo': self.worker.last_cycle if self.worker else None,
                            'ultimo_erro': self.worker.last_error if self.worker else None}}
@@ -204,6 +207,16 @@ class Painel:
         if path == '/api/importar':
             destino = str(body.get('destino') or '').strip()
             return self.importer(self.base, body.get('link'), destino)
+        if path == '/api/conta-soulseek':
+            try:
+                saved = self.conta.change(body.get('usuario'), body.get('senha'))
+            except slskd_conta.ContaError as exc:
+                raise ValueError(str(exc)) from None
+            if self.worker:
+                self.worker._api = None
+                self.worker.slskd['verificado_em'] = None  # reconsulta já no próximo pedido
+                self.worker.wake.set()
+            return {'ok': True, 'usuario': saved}
         if path == '/api/escolher-pasta':
             chosen = self.chooser(body.get('inicial') or str(Path.home() / 'Music'))
             return {'caminho': chosen, 'cancelado': chosen is None}

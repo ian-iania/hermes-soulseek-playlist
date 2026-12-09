@@ -13,6 +13,7 @@
 #                   comum, sem administrador). Padrão quando o Homebrew não está
 #                   instalado ou não é deste usuário.
 #   --trocar-conta  só troca a conta Soulseek no slskd.yml e reinicia o slskd
+#                   (o painel tem o mesmo recurso no botão "Conta Soulseek")
 #
 # Variáveis opcionais (lidas do ambiente, nunca gravadas em log):
 #   SOULSEEK_USUARIO, SOULSEEK_SENHA  conta Soulseek; sem elas, preencha no painel do slskd
@@ -84,7 +85,7 @@ pedir_conta() {  # pergunta a conta Soulseek no Terminal; senha não aparece na 
   echo
   echo "  Conta Soulseek: se você ainda não tem, invente um nome e uma senha agora;"
   echo "  a conta é criada no primeiro login. Se o nome já for de outra pessoa,"
-  echo "  o painel vai mostrar 'Conta Soulseek desconectada' e você escolhe outro."
+  echo "  o painel vai mostrar 'desconectada' e você troca no botão 'Conta Soulseek'."
   local usuario senha senha2
   read -r -p "  Nome de usuário Soulseek (Enter para pular): " usuario
   [ -n "$usuario" ] || return 0
@@ -96,12 +97,6 @@ pedir_conta() {  # pergunta a conta Soulseek no Terminal; senha não aparece na 
   done
   export SOULSEEK_USUARIO="$usuario" SOULSEEK_SENHA="$senha"
 }
-iniciar_slskd() {
-  (cd "$SLSKD_DIR" && /usr/bin/nohup "$SLSKD_DIR/slskd" --app-dir "$SLSKD_DADOS" --config "$SLSKD_DADOS/slskd.yml" \
-    --http-ip-address 127.0.0.1 --no-https >>"$SLSKD_DADOS/logs/service.stdout.log" \
-    2>>"$SLSKD_DADOS/logs/service.stderr.log" </dev/null &)
-}
-
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"; fim' EXIT
 
@@ -132,33 +127,17 @@ if [ "$TROCAR_CONTA" = 1 ]; then
   pedir_conta
   [ -n "${SOULSEEK_USUARIO:-}" ] || { echo "Nada mudou."; exit 0; }
   PYTROCA="$DESTINO/.venv/bin/python"; [ -x "$PYTROCA" ] || PYTROCA="$PY"
-  ARQUIVO="$SLSKD_DADOS/slskd.yml" "$PYTROCA" - <<'PYCONTA'
-import json, os, re
-path = os.environ['ARQUIVO']
-text = open(path, encoding='utf-8').read()
-block = re.search(r'(?m)^soulseek:\n((?:[ ]+.*\n?)*)', text)
-if not block:
-    raise SystemExit('Seção soulseek não encontrada no slskd.yml')
-body = block.group(1)
-for key in ('username', 'password'):
-    value = json.dumps(os.environ['SOULSEEK_' + ('USUARIO' if key == 'username' else 'SENHA')])
-    body, count = re.subn(r'(?m)^(  ' + key + r':).*$', lambda m: m.group(1) + ' ' + value, body)
-    if not count:
-        body = '  ' + key + ': ' + value + '\n' + body
-text = text[:block.start(1)] + body + text[block.end(1):]
-with open(path, 'w', encoding='utf-8') as stream:
-    stream.write(text)
-os.chmod(path, 0o600)
+  APP_DIR="$DESTINO/tools/canonical-app"; [ -f "$APP_DIR/slskd_conta.py" ] || APP_DIR="$PACOTE/app"
+  APP_DIR="$APP_DIR" "$PYTROCA" - <<'PYCONTA'
+import os, sys
+sys.path.insert(0, os.environ['APP_DIR'])
+import slskd_conta
+try:
+    slskd_conta.change(os.environ['SOULSEEK_USUARIO'], os.environ['SOULSEEK_SENHA'])
+except slskd_conta.ContaError as exc:
+    raise SystemExit(str(exc))
 PYCONTA
-  ok "conta Soulseek gravada no slskd.yml"
-  if pgrep -f "$SLSKD_DIR/slskd" >/dev/null 2>&1; then
-    pkill -f "$SLSKD_DIR/slskd" || true
-    sleep 3
-    iniciar_slskd
-    ok "slskd reiniciado com a nova conta"
-  else
-    ok "o slskd usará a nova conta na próxima vez que o app Soulseek Playlist abrir"
-  fi
+  ok "conta Soulseek gravada e slskd reiniciado"
   exit 0
 fi
 
@@ -343,7 +322,7 @@ PYCONF
     ok "slskd.yml criado (chmod 600); senha do painel no Keychain, item '$KEYCHAIN_ITEM'"
   fi
   if [ -z "${SOULSEEK_USUARIO:-}" ]; then
-    humano "Informe a conta Soulseek: dê dois cliques em 'Trocar conta Soulseek.command' (ou rode bash instalar.sh --trocar-conta). Um nome novo cria a conta no primeiro login."
+    humano "Informe a conta Soulseek no painel, botão 'Conta Soulseek' no topo. Um nome novo cria a conta no primeiro acesso."
   fi
 fi
 
