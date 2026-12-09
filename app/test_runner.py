@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -84,7 +85,7 @@ class AudioTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             for mode, options in [('cbr', ['-b:a', '320k']), ('vbr', ['-q:a', '0'])]:
                 path = Path(temp) / (mode + '.mp3')
-                subprocess.run(['/opt/homebrew/bin/ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
+                subprocess.run([runner.find_tool('ffmpeg'), '-v', 'error', '-f', 'lavfi', '-i',
                                 'sine=frequency=997:duration=1', '-c:a', 'libmp3lame', *options, str(path)], check=True)
                 if mode == 'cbr':
                     self.assertGreater(runner.verify_cbr320(path), 10)
@@ -100,7 +101,7 @@ class AudioTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             source = root / 'fixture.flac'
-            subprocess.run(['/opt/homebrew/bin/ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
+            subprocess.run([runner.find_tool('ffmpeg'), '-v', 'error', '-f', 'lavfi', '-i',
                             'sine=frequency=997:duration=1', '-c:a', 'flac', '-sample_fmt', 's32',
                             '-ar', '48000', '-ac', '2', str(source)], check=True)
             track = {'position': 1, 'artists_display': 'Fixture / Artist', 'title': 'Test', 'duration_ms': 1000}
@@ -176,7 +177,7 @@ class RunnerTests(unittest.TestCase):
             (root / 'buscas/001-state.json').write_text(json.dumps({'id': 'sid', 'isComplete': True}))
             (root / 'buscas/001-responses.json').write_text('[{"username":"fixture"}]')
             fixture = Path(temp) / 'fixture.wav'
-            subprocess.run(['/opt/homebrew/bin/ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
+            subprocess.run([runner.find_tool('ffmpeg'), '-v', 'error', '-f', 'lavfi', '-i',
                             'sine=frequency=997:duration=1', '-c:a', 'pcm_s16le', '-ac', '2', str(fixture)], check=True)
             candidate = {'username': 'fixture', 'filename': r'Music\fixture.wav', 'size': fixture.stat().st_size,
                          'format': 'WAV', 'rank': [0, 0], 'length': 1, 'peer': {'files': ['large']}, 'source_file': {}}
@@ -306,9 +307,9 @@ class RunnerTests(unittest.TestCase):
             final = root / 'Prontas para Rekordbox/already verified.wav'
             source.parent.mkdir(parents=True)
             final.parent.mkdir(parents=True)
-            subprocess.run(['/opt/homebrew/bin/ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
+            subprocess.run([runner.find_tool('ffmpeg'), '-v', 'error', '-f', 'lavfi', '-i',
                             'sine=frequency=997:duration=1', '-c:a', 'flac', '-ac', '2', str(source)], check=True)
-            subprocess.run(['/opt/homebrew/bin/ffmpeg', '-v', 'error', '-i', str(source),
+            subprocess.run([runner.find_tool('ffmpeg'), '-v', 'error', '-i', str(source),
                             '-c:a', 'pcm_s16le', str(final)], check=True)
             candidate = {'format': 'FLAC', 'filename': r'Music\fixture.flac', 'size': source.stat().st_size,
                          'username': 'fixture', 'rank': [1]}
@@ -665,3 +666,26 @@ class OutputDirAndCancelTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FindToolTests(unittest.TestCase):
+    def test_env_var_wins_then_user_folder_then_homebrew(self):
+        with tempfile.TemporaryDirectory() as temp:
+            tool = Path(temp) / 'ffmpeg'
+            tool.write_text('#!/bin/sh\n')
+            tool.chmod(0o755)
+            with patch.dict(os.environ, {'SOULSEEK_FFMPEG': str(tool)}):
+                self.assertEqual(runner.find_tool('ffmpeg'), str(tool))
+            user = Path(temp) / 'home'
+            (user / 'ffmpeg').mkdir(parents=True)
+            (user / 'ffmpeg' / 'ffprobe').write_text('#!/bin/sh\n')
+            (user / 'ffmpeg' / 'ffprobe').chmod(0o755)
+            with patch.object(runner, 'USER_TOOLS', user), patch.dict(os.environ, {}, clear=False):
+                os.environ.pop('SOULSEEK_FFPROBE', None)
+                self.assertEqual(runner.find_tool('ffprobe'), str(user / 'ffmpeg' / 'ffprobe'))
+
+    def test_missing_everywhere_falls_back_to_homebrew_path(self):
+        with patch.object(runner, 'USER_TOOLS', Path('/nao/existe')), patch.object(runner.shutil, 'which', return_value=None), \
+                patch.object(runner.os.path, 'isfile', return_value=False):
+            self.assertEqual(runner.find_tool('ffprobe'), '/opt/homebrew/bin/ffprobe')
+
