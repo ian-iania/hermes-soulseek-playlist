@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Saídas do preflight do Hermes
+hermes/registro/
+
+# Nada de áudio, estado de playlists ou segredos no repositório
+*.mp3
+*.wav
+*.aif
+*.aiff
+*.flac
+*.m4a
+Downloads/
+Incompletos/
+progresso*.json
+slskd.yml
+Acesso*.txt
+.env
+
+# macOS
+.DS_Store

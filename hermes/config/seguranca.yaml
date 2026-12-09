@@ -1,0 +1,32 @@
+# Bloco de segurança para ~/.hermes/config.yaml (RUNBOOK passo 8).
+# Herdado do spike (config/config.spike.yaml), sem as travas de isolamento que o operador dispensou.
+terminal:
+  backend: local
+  cwd: "<WS>"
+  timeout: 180
+
+approvals:
+  mode: manual
+  timeout: 300
+  cron_mode: deny
+  single_query_mode: deny
+  unattended_mode: deny
+  mcp_reload_confirm: true
+  destructive_slash_confirm: true
+  deny:                      # bloqueio incondicional
+    - "sudo *"
+    - "*git push*"
+    - "*curl*|*sh*"
+    - "*wget*|*sh*"
+    - "launchctl *"
+    - "tccutil *"
+    - "defaults write *"
+    - "rm -rf ~*"
+    - "rm -rf /Users/*"
+
+browser:
+  use_real_profile: false
+
+computer_use:
+  permission_mode: standard
+  cua_telemetry: false

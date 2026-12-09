@@ -1,0 +1,704 @@
+"""Finite, resumable slskd playlist runner; no work on import."""
+import argparse
+import signal
+import sys
+import csv
+import fcntl
+from contextlib import contextmanager
+import io
+import hashlib
+import json
+import re
+import shutil
+import os
+import subprocess
+import time
+import unicodedata
+from pathlib import Path
+import uuid
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
+from collections import Counter
+
+
+_SEARCH_VERSION_MARKER = re.compile(
+    r'\b(?:original|extended|radio|club|single|album|remix|rework|edit|mix|'
+    r'remaster(?:ed)?|version|live|dub|instrumental|acoustic|feat(?:uring)?)\b', re.I)
+
+
+def _search_core_title(title):
+    """Drop version-only suffixes for search terms; never changes match validation."""
+    original = str(title or '').strip()
+    core = original
+    bracketed = re.search(r'\s*[\[(]([^\]\)]*)[\])]\s*$', core)
+    if bracketed and _SEARCH_VERSION_MARKER.search(bracketed.group(1)):
+        core = core[:bracketed.start()].strip()
+    parts = re.split(r'\s+-\s+', core)
+    if len(parts) > 1:
+        for index, suffix in enumerate(parts[1:], 1):
+            if _SEARCH_VERSION_MARKER.search(suffix):
+                core = ' - '.join(parts[:index]).strip()
+                break
+    return core or original
+
+
+def build_search_queries(track):
+    """Build a broad artist/title query and a transliterated title-only fallback."""
+    artists = track.get('artists') or []
+    artist = artists[0].get('name', '') if artists else track.get('artists_display', '').split(',')[0].strip()
+    core = _search_core_title(track.get('title', ''))
+    artist_query = ' '.join(part.strip() for part in (artist, core) if part and part.strip())
+    title_query = ''.join(character for character in unicodedata.normalize('NFKD', core)
+                          if not unicodedata.combining(character)).strip()
+    queries = []
+    for query in (artist_query, title_query):
+        query = re.sub(r'\s+', ' ', query).strip()
+        if query and query not in queries:
+            queries.append(query)
+    return queries
+
+
+@contextmanager
+def single_instance(root):
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(root / '.runner.lock', os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError('Outro runner já está ativo') from None
+        yield
+    finally:
+        os.close(descriptor)
+
+
+def atomic_json(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + '.tmp')
+    with temporary.open('w', encoding='utf-8') as stream:
+        json.dump(value, stream, ensure_ascii=False, indent=2)
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(temporary, path)
+
+
+class ApiError(RuntimeError):
+    def __init__(self, status=None):
+        self.status = status
+        super().__init__('Falha na API local' + (f' HTTP {status}' if status else ''))
+
+
+def make_local_api(config_path=None, opener=None):
+    # This function is called only after BOTH explicit authorization gates.
+    config_path = config_path or Path.home() / 'Library/Application Support/slskd/slskd.yml'
+    key = None
+    with Path(config_path).open(encoding='utf-8') as stream:
+        for line in stream:
+            match = re.fullmatch(r'        key: (.+)\n?', line)
+            if match:
+                key = json.loads(match.group(1))
+                break
+    if not isinstance(key, str) or not key:
+        raise ValueError('Chave de API não encontrada no campo esperado')
+    opener = opener or urlopen
+
+    def transport(method, path, payload):
+        request = Request('http://127.0.0.1:5030/api/v0/' + path,
+                          data=json.dumps(payload).encode('utf-8') if payload is not None else None,
+                          headers={'X-API-Key': key, 'Content-Type': 'application/json', 'Accept': 'application/json'},
+                          method=method)
+        try:
+            with opener(request, timeout=20) as response:
+                content = response.read()
+                return json.loads(content) if content else None
+        except HTTPError as exc:
+            raise ApiError(exc.code) from None
+        except (URLError, TimeoutError, OSError):
+            raise ApiError() from None
+    return ApiClient(transport)
+
+
+class ApiClient:
+    """Transport injection keeps tests offline. Paths are relative to /api/v0/."""
+    def __init__(self, transport, playlist_folder='Prog 2026'):
+        self.transport = transport
+        self.playlist_folder = playlist_folder
+
+    def request(self, method, path, payload=None):
+        return self.transport(method, path, payload)
+
+    def batch(self, batch_id):
+        return self.request('GET', 'transfers/downloads/batches/' + quote(batch_id, safe=''))
+
+    def search(self, query, prefix, sleep=time.sleep, clock=time.monotonic, timeout=60, response_limit=250):
+        search_id = str(uuid.uuid4())
+        payload = {'id': search_id, 'searchText': query, 'searchTimeout': 15000,
+                   'responseLimit': int(response_limit), 'fileLimit': 20000, 'filterResponses': True,
+                   'maximumPeerQueueLength': 1000000, 'minimumPeerUploadSpeed': 0,
+                   'minimumResponseFileCount': 1}
+        atomic_json(str(prefix) + '-request.json', payload)
+        state = self.request('POST', 'searches', payload)
+        atomic_json(str(prefix) + '-search.json', state)
+        start = clock()
+        while not state.get('isComplete'):
+            sleep(1)
+            state = self.request('GET', 'searches/' + search_id)
+            if clock() - start >= timeout:
+                self.request('PUT', 'searches/' + search_id)
+                state = self.request('GET', 'searches/' + search_id)
+                break
+        atomic_json(str(prefix) + '-state.json', state)
+        responses = self.request('GET', 'searches/' + search_id + '/responses')
+        atomic_json(str(prefix) + '-responses.json', responses)
+        return {'id': search_id, 'state': state, 'responses': responses}
+
+    def enqueue(self, candidate, search_id, track, batch_id=None):
+        batch_id = batch_id or str(uuid.uuid4())
+        payload = {
+            'id': batch_id, 'searchId': search_id, 'username': candidate['username'],
+            'files': [{'filename': candidate['filename'], 'size': candidate['size']}],
+            'options': {'destination': f"{self.playlist_folder}/{track['position']:03d}",
+                        'externalId': 'spotify:track:' + track['spotify_id']}}
+        self.request('POST', 'transfers/downloads/batches', payload)
+        return self.batch(batch_id)
+
+
+def verify_cbr320(path):
+    """Parse all MPEG-1 Layer III frames; ffprobe average bitrate isn't CBR proof."""
+    data = Path(path).read_bytes()
+    offset, end, frames = 0, len(data), 0
+    if data.startswith(b'ID3'):
+        if len(data) < 10 or any(b & 128 for b in data[6:10]):
+            raise ValueError('ID3 inválido')
+        size = 0
+        for byte in data[6:10]:
+            size = (size << 7) | byte
+        offset = 10 + size + (10 if data[5] & 16 else 0)
+    if end >= 128 and data[-128:-125] == b'TAG':
+        end -= 128
+    while offset < end:
+        if offset + 4 > end:
+            raise ValueError('Frame MP3 truncado')
+        header = int.from_bytes(data[offset:offset + 4], 'big')
+        if (header >> 21 != 0x7ff or (header >> 19) & 3 != 3 or
+                (header >> 17) & 3 != 1 or (header >> 12) & 15 != 14):
+            raise ValueError('MP3 não é MPEG1 Layer3 CBR320 em todos os frames')
+        index = (header >> 10) & 3
+        if index == 3:
+            raise ValueError('Sample rate MP3 inválida')
+        rate = (44100, 48000, 32000)[index]
+        length = 144000 * 320 // rate + ((header >> 9) & 1)
+        offset += length
+        frames += 1
+        if offset > end:
+            raise ValueError('Frame MP3 incompleto')
+    if frames < 10:
+        raise ValueError('Poucos frames MP3 para validação')
+    return frames
+
+
+class AudioValidator:
+    def __init__(self, command=subprocess.run, ffmpeg='/opt/homebrew/bin/ffmpeg', ffprobe='/opt/homebrew/bin/ffprobe'):
+        self.command, self.ffmpeg, self.ffprobe = command, ffmpeg, ffprobe
+
+    @staticmethod
+    def file_hash(path):
+        digest = hashlib.sha256()
+        with Path(path).open('rb') as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b''):
+                digest.update(block)
+        return digest.hexdigest()
+
+    def pcm_hash(self, path):
+        result = self.command([self.ffmpeg, '-v', 'error', '-xerror', '-i', str(path), '-map', '0:a:0',
+                               '-c:a', 'pcm_s16le', '-f', 'hash', '-hash', 'sha256', '-'],
+                              check=True, capture_output=True, text=True, timeout=300)
+        return result.stdout.strip()
+
+    def deliver(self, source, candidate, track, output_dir, profile, existing=None):
+        source = Path(source)
+        info = self.validate(source, candidate, track)
+        output_dir = Path(output_dir)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        name = f"{track['position']:03d} - {track.get('artists_display', '')} - {track['title']}"
+        name = re.sub(r'[\x00-\x1f/\\\\:]', '_', name)[:200]
+        target = output_dir / (name + ('.mp3' if info['format'] == 'MP3' else '.wav'))
+        source_hash = self.file_hash(source)
+        if existing and existing.get('final_path'):
+            target = Path(existing['final_path'])
+            if target.resolve().parent != output_dir.resolve() or not target.is_file() or target.is_symlink():
+                raise ValueError('Caminho final fora do destino ou ausente')
+            final_hash = self.file_hash(target)
+            final_info = self.validate(target, {'format': 'MP3' if info['format'] == 'MP3' else 'WAV',
+                                                'size': target.stat().st_size}, track)
+            if existing.get('source_sha256') and existing.get('final_sha256'):
+                if existing['source_sha256'] != source_hash or existing['final_sha256'] != final_hash:
+                    raise ValueError('Hashes da retomada não correspondem')
+            elif not (existing.get('bit_perfect_pcm_verified') and info['bits'] == 16 and
+                      final_info['bits'] == 16 and info['sample_rate'] == final_info['sample_rate'] == 44100 and
+                      info['channels'] == final_info['channels'] == 2 and
+                      self.pcm_hash(source) == self.pcm_hash(target)):
+                raise ValueError('Primeiro arquivo não tem igualdade PCM verificada')
+            result = dict(existing)
+            result.update(source_audio=info, final_audio=final_info, source_sha256=source_hash,
+                          final_sha256=final_hash, converted=info['format'] != 'MP3')
+            return result
+        if target.exists():
+            raise ValueError('Arquivo final existente sem proveniência verificada')
+        partial = target.with_name(target.stem + '.partial' + target.suffix)
+        command = []
+        try:
+            if info['format'] == 'MP3':
+                shutil.copyfile(source, partial)
+            else:
+                command = [self.ffmpeg, '-v', 'error', '-xerror', '-y', '-i', str(source), '-map', '0:a:0', '-vn']
+                if info['bits'] > 16:
+                    command += ['-af', 'aresample=osf=s16:dither_method=triangular']
+                command += ['-c:a', profile['codec'], '-ar', str(profile['sample_rate_hz']),
+                            '-ac', str(profile['channels']), str(partial)]
+                self.command(command, check=True, capture_output=True, text=True, timeout=300)
+            final_info = self.validate(partial, {'format': 'MP3' if info['format'] == 'MP3' else 'WAV',
+                                                  'size': partial.stat().st_size}, track)
+            if info['format'] != 'MP3' and (final_info['codec'] != profile['codec'] or
+                    final_info['sample_rate'] != profile['sample_rate_hz'] or final_info['channels'] != profile['channels']):
+                raise ValueError('WAV final não corresponde ao perfil')
+            os.replace(partial, target)
+        finally:
+            partial.unlink(missing_ok=True)
+        return {'source_path': str(source), 'final_path': str(target), 'source_sha256': source_hash,
+                'final_sha256': self.file_hash(target), 'source_audio': info, 'final_audio': final_info,
+                'converted': info['format'] != 'MP3',
+                'conversion': {'command': ' '.join(command), 'profile': profile,
+                               'resolution_changed': info['bits'] != 16 or info['sample_rate'] != profile['sample_rate_hz'],
+                               'compatibility': 'provisional_XDJ_model_unknown'}}
+
+    def probe(self, path):
+        result = self.command([self.ffprobe, '-v', 'error', '-show_streams', '-show_format',
+                               '-of', 'json', str(path)], check=True, capture_output=True, text=True, timeout=120)
+        return json.loads(result.stdout)
+
+    def validate(self, path, candidate, track):
+        path = Path(path)
+        if not path.is_file() or path.is_symlink() or path.stat().st_size != int(candidate['size']):
+            raise ValueError('Tamanho/original ausente ou diferente')
+        data = self.probe(path)
+        streams = [s for s in data.get('streams', []) if s.get('codec_type') == 'audio']
+        if len(streams) != 1:
+            raise ValueError('Esperado exatamente um fluxo de áudio')
+        stream = streams[0]
+        codec = stream.get('codec_name', '')
+        duration = float(stream.get('duration') or data.get('format', {}).get('duration') or 0)
+        if not duration or abs(duration - track['duration_ms'] / 1000) > 6:
+            raise ValueError('Duração não corresponde à versão exata')
+        rate = int(stream.get('sample_rate') or 0)
+        bits = int(stream.get('bits_per_raw_sample') or stream.get('bits_per_sample') or 0)
+        fmt = candidate['format'].upper()
+        allowed = {'WAV': codec.startswith('pcm_s'), 'AIFF': codec.startswith('pcm_s'),
+                   'FLAC': codec == 'flac', 'ALAC': codec == 'alac'}
+        if fmt == 'MP3':
+            if codec != 'mp3':
+                raise ValueError('MP3 anunciado contém outro codec')
+            verify_cbr320(path)
+        elif not allowed.get(fmt, False) or bits < 16 or rate < 44100:
+            raise ValueError('Codec/resolução real não é a fonte lossless solicitada')
+        self.command([self.ffmpeg, '-v', 'error', '-xerror', '-i', str(path), '-map', '0:a:0',
+                      '-f', 'null', '-'], check=True, capture_output=True, text=True, timeout=300)
+        return {'codec': codec, 'duration': duration, 'sample_rate': rate, 'bits': bits,
+                'channels': int(stream.get('channels') or 0), 'format': fmt}
+
+
+class Runner:
+    def __init__(self, root, tracks, criteria, api=None, matcher=None, validator=None,
+                 clock=time.time, sleep=time.sleep, max_outstanding=8, stall_timeout=180, max_wait=600):
+        self.root, self.tracks, self.criteria = Path(root), tracks, criteria
+        self.api, self.matcher = api, matcher
+        if isinstance(self.api, ApiClient):
+            self.api.playlist_folder = self.root.name
+        from matching import format_order, playlist_candidates
+        self.format_preference = format_order(criteria.get('format_preference'))
+        self.search_query_strategy = criteria.get('search_query_strategy', 'format_specific')
+        self.search_response_limit = int(criteria.get('search_response_limit', 250))
+        if not 1 <= self.search_response_limit <= 250:
+            raise ValueError('search_response_limit deve estar entre 1 e 250')
+        if self.search_query_strategy not in ('format_specific', 'broad_core_title', 'broad_artist_core'):
+            raise ValueError('search_query_strategy não suportada')
+        if self.matcher is None:
+            self.matcher = lambda track, responses: playlist_candidates(
+                track, responses, self.format_preference)
+        self.validator = validator or AudioValidator()
+        self.clock, self.sleep = clock, sleep
+        self.max_outstanding, self.stall_timeout, self.max_wait = max_outstanding, stall_timeout, max_wait
+        self.stopped = False
+
+    def summary(self, records):
+        return {'schema_version': 1, 'total': len(self.tracks), 'tracks': records,
+                'counts': dict(Counter(r['status'] for r in records.values())),
+                'already_in_external_library': sum(bool(r.get('exists_in_other_library')) for r in records.values()),
+                'covered_count': sum(r['status'] == 'completed_verified' or bool(r.get('exists_in_other_library')) for r in records.values()),
+                'downloaded_verified': sum(r['status'] == 'completed_verified' and bool(r.get('download_verified')) for r in records.values()),
+                'converted': sum(r['status'] == 'completed_verified' and bool(r.get('download_verified') and r.get('converted')) for r in records.values())}
+
+    def run(self, download=False, limit=None, positions=None):
+        if not download:
+            return self._run(download=False, limit=limit, positions=positions)
+        with single_instance(self.root):
+            previous = {s: signal.signal(s, self.request_stop) for s in (signal.SIGTERM, signal.SIGINT)}
+            try:
+                return self._run(download=True, limit=limit, positions=positions)
+            finally:
+                try:
+                    if hasattr(self, 'records'):
+                        self.save()
+                finally:
+                    for signum, handler in previous.items():
+                        signal.signal(signum, handler)
+
+    def request_stop(self, signum=None, frame=None):
+        self.stopped = True
+
+    def _run(self, download=False, limit=None, positions=None):
+        if download and self.criteria.get('automatic_download_enabled') is not True:
+            raise PermissionError('automatic_download_enabled deve ser true; --download sozinho não autoriza')
+        selected = self.tracks
+        if positions is not None:
+            requested = {int(position) for position in positions}
+            available = {int(track['position']) for track in self.tracks}
+            if not requested or requested - available:
+                raise ValueError('positions vazias ou fora da playlist')
+            selected = [track for track in self.tracks if int(track['position']) in requested]
+        if limit is not None:
+            selected = selected[:limit]
+        records = {str(t['position']): {'position': t['position'], 'spotify_id': t['spotify_id'],
+                   'status': 'needs_review' if t.get('version_requires_review') else 'dry_run'} for t in self.tracks}
+        if not download:
+            selected_positions = {int(track['position']) for track in selected}
+            for track in self.tracks:
+                if int(track['position']) not in selected_positions:
+                    records[str(track['position'])]['status'] = 'not_selected'
+            return self.summary(records)
+        if self.api is None:
+            raise ValueError('API é obrigatória para download')
+        if self.matcher is None:
+            from matching import playlist_candidates
+            self.matcher = lambda track, responses: playlist_candidates(
+                track, responses, self.format_preference)
+        saved_path = self.root / 'progresso.json'
+        if saved_path.exists():
+            saved = json.loads(saved_path.read_text(encoding='utf-8'))
+            for key, record in saved['tracks'].items():
+                if key not in records or record['spotify_id'] != records[key]['spotify_id']:
+                    raise ValueError('Playlist mudou; progresso não corresponde')
+                records[key] = record
+        seed_path = self.root / 'primeiro_download.json'
+        if seed_path.exists():
+            seed = json.loads(seed_path.read_text(encoding='utf-8'))
+            key = str(seed['position'])
+            if key in records and not records[key].get('batch_id'):
+                record = records[key]
+                record.update(seed)
+                record['candidate'] = self.compact(seed['candidate'])
+                record['candidate']['search_id'] = seed['search_id']
+                record['status'] = 'queued'
+                record['enqueue_confirmed'] = True  # Parent already queued this exact seed batch.
+                record['download_verified'] = False  # Revalidate, don't trust the flag.
+        for record in records.values():
+            if record['status'] == 'dry_run':
+                record['status'] = 'pending'
+        self.records = records
+        self.save()
+        for track in selected:
+            if self.stop_requested():
+                break
+            record = records[str(track['position'])]
+            if record.get('exists_in_other_library'):
+                record['skip_download'] = True
+                if record['status'] != 'completed_verified':
+                    record['status'] = 'exists_in_other_library'
+                continue
+            if record.get('skip_download'):
+                if record['status'] != 'completed_verified':
+                    record['status'] = 'skipped_by_user'
+                continue
+            if track.get('version_requires_review'):
+                record['status'] = 'needs_review'
+                continue
+            if record.get('batch_id'):
+                self.poll(track, record)
+                continue
+            if record['status'] == 'pending':
+                try:
+                    pool = self.find_candidates(track)
+                except Exception as exc:
+                    record['status'] = 'search_error'
+                    record['error_type'] = type(exc).__name__
+                    self.save()
+                    continue
+                record['candidates'] = pool
+                if not pool:
+                    record['status'] = 'notfound'
+                    self.save()
+                    continue
+                record['status'] = 'ready_pending'
+            self.poll_active(selected)
+            self.fill_slots(selected)
+        deadline = self.clock() + self.max_wait
+        while self.clock() < deadline and not self.stop_requested():
+            self.poll_active(selected)
+            self.fill_slots(selected)
+            if not any(self.active(records[str(t['position'])]) and
+                       records[str(t['position'])]['status'] != 'queued_pending' for t in selected):
+                break
+            self.sleep(min(2, max(0, deadline - self.clock())))
+        for track in selected:
+            record = records[str(track['position'])]
+            if self.active(record):
+                record['status'] = 'queued_pending'
+        self.save()
+        return self.summary(records)
+
+    def stop_requested(self):
+        return self.stopped or (self.root / 'PARAR').exists()
+
+    @staticmethod
+    def active(record):
+        return bool(record.get('batch_id')) and record['status'] in (
+            'queued', 'downloading', 'queued_pending', 'enqueue_intent', 'enqueue_unknown')
+
+    def poll_active(self, selected):
+        for track in selected:
+            record = self.records[str(track['position'])]
+            if self.active(record) and record['status'] != 'queued_pending':
+                self.poll(track, record)
+
+    def fill_slots(self, selected):
+        for track in selected:
+            record = self.records[str(track['position'])]
+            while record['status'] == 'ready_pending' and not self.stop_requested():
+                if sum(self.active(r) for r in self.records.values()) >= self.max_outstanding:
+                    return
+                attempted = {(a['candidate']['username'], a['candidate']['filename']) for a in record.get('attempts', [])}
+                remaining = [c for c in record['candidates']
+                             if c['format'].upper() in self.format_preference
+                             and (c['username'], c['filename']) not in attempted]
+                safe = [c for c in remaining if not self.source_path(track, c).exists() and
+                        not self.source_path(track, c).is_symlink()]
+                if remaining and not safe:
+                    record['status'] = record.get('last_failure_status', 'local_conflict')
+                    break
+                remaining = safe
+                if not remaining or len(attempted) >= 4:
+                    record['status'] = record.get('last_failure_status', 'transfer_failed')
+                    break
+                record['candidate'] = remaining[0]
+                record['batch_id'] = str(uuid.uuid4())
+                record['status'] = 'enqueue_intent'
+                record['last_progress_at'] = self.clock()
+                record['bytes_transferred'] = 0
+                record.setdefault('attempts', []).append({'batch_id': record['batch_id'], 'candidate': record['candidate']})
+                self.save()  # Durable intent BEFORE the side effect.
+                try:
+                    batch = self.api.enqueue(record['candidate'], record['candidate']['search_id'],
+                                             track, batch_id=record['batch_id'])
+                except Exception as exc:
+                    record['status'] = 'enqueue_unknown'
+                    record['error_type'] = type(exc).__name__
+                    self.save()
+                    break
+                record['status'] = 'queued'
+                record['enqueue_confirmed'] = True
+                self.apply_batch(track, record, batch)
+                self.save()
+
+    def fail_candidate(self, record, status, reason):
+        record['download_verified'] = False
+        record['last_failure_status'] = status
+        record.setdefault('errors', []).append({'phase': status, 'reason': reason})
+        record['status'] = 'ready_pending' if record.get('candidates') else status
+
+    def save(self):
+        snapshot = self.summary(self.records)
+        snapshot['updated_at'] = self.clock()
+        atomic_json(self.root / 'progresso.json', snapshot)
+        buffer = io.StringIO(newline='')
+        fields = ['position', 'spotify_id', 'status', 'download_verified', 'converted', 'final_path',
+                  'exists_in_other_library', 'skip_download', 'external_library_source', 'external_library_rows']
+        writer = csv.DictWriter(buffer, fields, extrasaction='ignore')
+        writer.writeheader()
+        writer.writerows(self.records.values())
+        path = self.root / 'relatorio.csv'
+        temporary = path.with_suffix('.csv.tmp')
+        with temporary.open('w', encoding='utf-8', newline='') as stream:
+            stream.write(buffer.getvalue())
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+
+    @staticmethod
+    def compact(candidate):
+        return {key: value for key, value in candidate.items() if key != 'peer'}
+
+    def find_candidates(self, track):
+        artists = track.get('artists') or []
+        artist = artists[0]['name'] if artists else track.get('artists_display', '').split(',')[0].strip()
+        title = re.sub(r'\s+-\s+Original$', '', track['title'], flags=re.I)
+        base_query = (artist + ' ' + title).strip()
+        prefix = self.root / 'buscas' / f"{track['position']:03d}"
+        pool = []
+        complete = True
+        query_suffix = {'MP3': 'mp3 320', 'WAV': 'wav', 'FLAC': 'flac',
+                        'AIFF': 'aiff', 'ALAC': 'alac'}
+
+        def batch(query, attempt, expected_format=None):
+            nonlocal complete
+            attempt_prefix = Path(str(prefix) + f'-attempt{attempt}')
+            caches = [prefix, attempt_prefix] if attempt == 1 else [attempt_prefix]
+            result = None
+            for cache in caches:
+                state_path = Path(str(cache) + '-state.json')
+                response_path = Path(str(cache) + '-responses.json')
+                if state_path.exists() and response_path.exists():
+                    state = json.loads(state_path.read_text(encoding='utf-8'))
+                    request_path = Path(str(cache) + '-request.json')
+                    request_matches = True
+                    if self.search_query_strategy == 'broad_core_title':
+                        if not request_path.exists():
+                            request_matches = False
+                        else:
+                            cached_request = json.loads(request_path.read_text(encoding='utf-8'))
+                            request_matches = cached_request.get('searchText') == query
+                    if state.get('isComplete') and request_matches:
+                        result = {'id': state['id'], 'state': state,
+                                  'responses': json.loads(response_path.read_text(encoding='utf-8'))}
+                        break
+            if result is None:
+                result = self.api.search(query, attempt_prefix, sleep=self.sleep,
+                                         response_limit=self.search_response_limit)
+            complete = complete and bool(result['state'].get('isComplete'))
+            if complete:
+                pool.extend(dict(self.compact(c), search_id=result['id'])
+                            for c in self.matcher(track, result['responses'])
+                            if (expected_format is None or c['format'].upper() == expected_format)
+                            and c['format'].upper() in self.format_preference)
+
+        if self.search_query_strategy in ('broad_core_title', 'broad_artist_core'):
+            queries = build_search_queries(track)
+            if not queries:
+                raise ValueError('Não foi possível montar termos de busca')
+            if self.search_query_strategy == 'broad_artist_core':
+                queries = queries[:1]
+            for attempt, query in enumerate(queries, start=1):
+                if not complete:
+                    break
+                batch(query, attempt)
+        else:
+            for attempt, format_name in enumerate(self.format_preference, start=1):
+                if not complete:
+                    break
+                suffix = query_suffix[format_name]
+                batch(base_query + ' ' + suffix, attempt, format_name)
+        if not complete:
+            raise RuntimeError('Busca não concluiu; fallback de qualidade bloqueado')
+        tiers = {name: i for i, name in enumerate(self.format_preference)}
+        pool.sort(key=lambda c: (tiers[c['format'].upper()], c['rank']))
+        unique = {}
+        for candidate in pool:
+            unique.setdefault((candidate['username'], candidate['filename'], candidate['size']), candidate)
+        return list(unique.values())
+
+    def poll(self, track, record):
+        try:
+            try:
+                batch = self.api.batch(record['batch_id'])
+            except ApiError as exc:
+                if exc.status != 404 or record.get('enqueue_confirmed') or self.stop_requested():
+                    raise
+                # The durable UUID was never confirmed. Replay only after definite absence.
+                batch = self.api.enqueue(record['candidate'], record['candidate']['search_id'],
+                                         track, batch_id=record['batch_id'])
+            record['enqueue_confirmed'] = True
+        except Exception as exc:
+            record['status'] = 'queued_pending'
+            record['download_verified'] = False
+            record['error_type'] = type(exc).__name__
+            self.save()
+            return
+        self.apply_batch(track, record, batch)
+        self.save()
+
+    def source_path(self, track, candidate):
+        filename = candidate['filename'].replace('\\', '/').rsplit('/', 1)[-1]
+        source_dir = self.root.parent / 'Downloads' / self.root.name / f"{track['position']:03d}"
+        source = source_dir / filename
+        if not filename or filename in ('.', '..') or source.resolve().parent != source_dir.resolve():
+            raise ValueError('Arquivo fora do diretório de download')
+        return source
+
+    def apply_batch(self, track, record, batch):
+        candidate = record['candidate']
+        transfers = [t for t in batch.get('transfers', []) if t.get('filename') == candidate['filename']]
+        if len(transfers) != 1:
+            record['status'] = 'queued_pending'
+            return
+        transfer = transfers[0]
+        record['transfer_id'] = transfer.get('id')
+        record['transfer_state'] = transfer.get('state')
+        transferred = transfer.get('bytesTransferred', 0)
+        if transferred > record.get('bytes_transferred', 0):
+            record['last_progress_at'] = self.clock()
+        record['bytes_transferred'] = transferred
+        state = transfer.get('state', '')
+        if any(token in state for token in ('Errored', 'Rejected', 'Cancelled', 'Canceled', 'Failed', 'Aborted', 'TimedOut')) or ('Completed' in state and 'Succeeded' not in state):
+            self.fail_candidate(record, 'transfer_failed', state)
+            return
+        if 'Succeeded' not in state or 'Completed' not in state:
+            elapsed = self.clock() - record.setdefault('last_progress_at', self.clock())
+            record['status'] = 'queued_pending' if elapsed >= self.stall_timeout else 'downloading' if transferred else 'queued'
+            return
+        source = self.source_path(track, candidate)
+        profile = self.criteria['delivery']['portable_copy_profile']
+        try:
+            result = self.validator.deliver(source, candidate, track, self.root / 'Prontas para Rekordbox',
+                                            profile, existing=record if record.get('final_path') else None)
+        except Exception as exc:
+            self.fail_candidate(record, 'validation_failed', type(exc).__name__)
+            return
+        record.update(result)
+        record['status'] = 'completed_verified'
+        record['download_verified'] = True
+        record['acceptance_status'] = 'audio_verified_device_profile_pending'
+        record['device_compatibility_verified'] = False
+        record['verified_at'] = self.clock()
+        atomic_json(self.root / 'metadados' / f"{track['position']:03d}.json", record)
+
+
+def main(argv=None, api_factory=None):
+    parser = argparse.ArgumentParser(description='Lote finito slskd; padrão offline, sem downloads.')
+    parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parent.parent)
+    parser.add_argument('--download', action='store_true')
+    parser.add_argument('--limit', type=int)
+    parser.add_argument('--positions', type=int, nargs='+')
+    args = parser.parse_args(argv)
+    if args.limit is not None and args.limit < 1:
+        parser.error('--limit deve ser positivo')
+    if args.positions is not None and any(position < 1 for position in args.positions):
+        parser.error('--positions deve conter posições positivas')
+    try:
+        tracks = json.loads((args.root / 'playlist.json').read_text(encoding='utf-8'))['tracks']
+        criteria = json.loads((args.root / 'criterios_busca.json').read_text(encoding='utf-8'))
+        if args.download and criteria.get('automatic_download_enabled') is not True:
+            raise PermissionError('Downloads não autorizados em criterios_busca.json')
+        api = (api_factory or make_local_api)() if args.download else None
+        result = Runner(args.root, tracks, criteria, api=api).run(
+            download=args.download, limit=args.limit, positions=args.positions)
+        print(json.dumps({k: v for k, v in result.items() if k != 'tracks'}, ensure_ascii=False, indent=2))
+        return 0
+    except Exception as exc:
+        print('Runner interrompido: ' + type(exc).__name__ + '; consulte os estados locais.', file=sys.stderr)
+        return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())

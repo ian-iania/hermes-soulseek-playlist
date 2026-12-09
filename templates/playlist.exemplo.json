@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "playlist_id": "PREENCHER_ID_DA_PLAYLIST_NO_SPOTIFY",
+  "playlist_name": "Minha Playlist",
+  "source_url": "https://open.spotify.com/playlist/PREENCHER_ID_DA_PLAYLIST_NO_SPOTIFY",
+  "extraction_url": "https://open.spotify.com/embed/playlist/PREENCHER_ID_DA_PLAYLIST_NO_SPOTIFY",
+  "extracted_at": "2026-12-09T12:00:00-03:00",
+  "expected_count_from_public_playlist": 2,
+  "extracted_count": 2,
+  "unique_track_id_count": 2,
+  "audio_files_downloaded": 0,
+  "tracks": [
+    {
+      "position": 1,
+      "spotify_id": "AAAAAAAAAAAAAAAAAAAAAA",
+      "spotify_uri": "spotify:track:AAAAAAAAAAAAAAAAAAAAAA",
+      "spotify_url": "https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA",
+      "title": "Nome da Faixa - Extended Mix",
+      "artists_display": "Artista Principal, Artista Convidado",
+      "artists": [
+        {"name": "Artista Principal"},
+        {"name": "Artista Convidado"}
+      ],
+      "album": "Nome do Álbum",
+      "duration_ms": 412000,
+      "duration_display": "6:52",
+      "search_query": "Artista Principal Nome da Faixa",
+      "version_requires_review": false,
+      "search_status": "pending",
+      "download_status": "not_started",
+      "selected_candidate": null,
+      "local_audio_path": null
+    },
+    {
+      "position": 2,
+      "spotify_id": "BBBBBBBBBBBBBBBBBBBBBB",
+      "spotify_uri": "spotify:track:BBBBBBBBBBBBBBBBBBBBBB",
+      "spotify_url": "https://open.spotify.com/track/BBBBBBBBBBBBBBBBBBBBBB",
+      "title": "Outra Faixa - Mixed",
+      "artists_display": "Outro Artista",
+      "artists": [],
+      "album": null,
+      "duration_ms": 245000,
+      "duration_display": "4:05",
+      "search_query": "Outro Artista Outra Faixa",
+      "version_requires_review": true,
+      "search_status": "pending",
+      "download_status": "not_started",
+      "selected_candidate": null,
+      "local_audio_path": null
+    }
+  ]
+}
