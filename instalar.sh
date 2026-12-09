@@ -2,25 +2,31 @@
 # instalar.sh — instala o app Soulseek-Playlist (e, se pedido, o Hermes) num Mac Apple Silicon.
 #
 # Uso, a partir da raiz do repositório:
-#   bash instalar.sh [--dry-run] [--destino DIR] [--com-hermes] [--iniciar-slskd]
+#   bash instalar.sh [--dry-run] [--destino DIR] [--com-hermes] [--atualizar] [--abrir]
+#
+#   --atualizar  troca o código já instalado pelo do repositório (guarda o antigo
+#                em tools/.backup-<data>); playlists, downloads e config ficam intactos
+#   --abrir      abre o painel "Soulseek Playlist" ao final
 #
 # Variáveis opcionais (lidas do ambiente, nunca gravadas em log):
 #   SOULSEEK_USUARIO, SOULSEEK_SENHA  conta Soulseek; sem elas, preencha no painel do slskd
 #   SLSKD_VERSAO, SLSKD_SHA256        outra versão do slskd e o digest do zip osx-arm64
 #
-# O script pode ser rodado de novo: o que já existe é mantido, nunca sobrescrito.
+# O script pode ser rodado de novo: sem --atualizar, o que já existe é mantido.
 set -euo pipefail
 umask 077
 
 PACOTE="$(cd "$(dirname "$0")" && pwd)"
 DESTINO="$HOME/Music/Soulseek-Playlist"
-DRY_RUN=0; COM_HERMES=0; INICIAR=0
+DRY_RUN=0; COM_HERMES=0; INICIAR=0; ATUALIZAR=0
 SLSKD_VERSAO="${SLSKD_VERSAO:-0.26.2}"
 SLSKD_SHA256="${SLSKD_SHA256:-18d3ebf7760cd93296b61f640c87b383b41a142cd445a04a633d3b596313ef85}"
 SLSKD_URL="https://github.com/slskd/slskd/releases/download/${SLSKD_VERSAO}/slskd-${SLSKD_VERSAO}-osx-arm64.zip"
 SLSKD_DIR="$HOME/.local/opt/slskd/$SLSKD_VERSAO"
 SLSKD_DADOS="$HOME/Library/Application Support/slskd"
 SLSKD_APP="$HOME/Applications/slskd.app"
+PAINEL_APP="$HOME/Applications/Soulseek Playlist.app"
+PAINEL_PORTA=5031
 KEYCHAIN_ITEM="slskd-painel-local"
 HERMES_URL="https://hermes-agent.nousresearch.com/install.sh"
 BREW=/opt/homebrew/bin/brew
@@ -32,8 +38,9 @@ while [ $# -gt 0 ]; do
     --dry-run) DRY_RUN=1 ;;
     --destino) DESTINO="$2"; shift ;;
     --com-hermes) COM_HERMES=1 ;;
-    --iniciar-slskd) INICIAR=1 ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    --iniciar-slskd|--abrir) INICIAR=1 ;;
+    --atualizar) ATUALIZAR=1 ;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
     *) echo "Opção desconhecida: $1" >&2; exit 2 ;;
   esac
   shift
@@ -92,42 +99,49 @@ done
 # 5. Código do app -------------------------------------------------------------
 passo "5. Código do app em $DESTINO"
 [ -f "$PACOTE/app/runner.py" ] || { echo "Repositório incompleto: falta app/runner.py em $PACOTE" >&2; exit 1; }
-run mkdir -p "$DESTINO/tools" "$DESTINO/Downloads" "$DESTINO/Incompletos"
-if [ -d "$DESTINO/tools/canonical-app" ]; then
-  if diff -rq -x __pycache__ "$PACOTE/app" "$DESTINO/tools/canonical-app" >/dev/null 2>&1; then
-    ok "tools/canonical-app já está igual ao repositório"
+run mkdir -p "$DESTINO/tools" "$DESTINO/Downloads" "$DESTINO/Incompletos" "$DESTINO/operations"
+BACKUP="$DESTINO/tools/.backup-$(date +%Y%m%d-%H%M%S)"
+copiar() {  # copia arquivo ou pasta, sem __pycache__
+  if [ -d "$1" ]; then mkdir -p "$2" && tar -C "$1" --exclude __pycache__ -cf - . | tar -C "$2" -xf -
+  else cp "$1" "$2"; fi
+}
+instalar_item() {  # instalar_item ORIGEM DESTINO NOME
+  local origem="$1" alvo="$2" nome="$3"
+  if [ ! -e "$alvo" ]; then
+    if [ "$DRY_RUN" = 1 ]; then printf '  [dry-run] copiar %s\n' "$nome"; else copiar "$origem" "$alvo"; ok "$nome instalado"; fi
+  elif diff -rq -x __pycache__ "$origem" "$alvo" >/dev/null 2>&1; then
+    ok "$nome já está atualizado"
+  elif [ "$ATUALIZAR" = 1 ]; then
+    if [ "$DRY_RUN" = 1 ]; then printf '  [dry-run] atualizar %s (o antigo vai para %s)\n' "$nome" "$BACKUP"; return; fi
+    mkdir -p "$BACKUP" && mv "$alvo" "$BACKUP/$(basename "$alvo")" && copiar "$origem" "$alvo"
+    ok "$nome atualizado (versão anterior em ${BACKUP#"$DESTINO"/})"
   else
-    aviso "tools/canonical-app já existe e difere do repositório; mantido como está"
+    aviso "$nome difere do repositório; mantido. Use --atualizar para trocar."
+    return 1
   fi
-else
-  if [ "$DRY_RUN" = 1 ]; then
-    printf '  [dry-run] copiar %s para %s (sem __pycache__)\n' "$PACOTE/app" "$DESTINO/tools/canonical-app"
-  else
-    mkdir -p "$DESTINO/tools/canonical-app"
-    tar -C "$PACOTE/app" --exclude __pycache__ -cf - . | tar -C "$DESTINO/tools/canonical-app" -xf -
-  fi
-  ok "tools/canonical-app copiado"
+}
+# O código do app e o painel andam juntos: com uma instalação anterior diferente,
+# nada é copiado até o usuário pedir --atualizar.
+if ! instalar_item "$PACOTE/app" "$DESTINO/tools/canonical-app" "tools/canonical-app"; then
+  humano "Já existe uma instalação anterior em $DESTINO. Rode de novo com: bash instalar.sh --atualizar"
+  exit 1
 fi
-for f in run_playlist_monitor.py test_run_playlist_monitor.py; do
-  if [ -e "$DESTINO/tools/$f" ]; then ok "tools/$f já existe"; else run cp "$PACOTE/tools/$f" "$DESTINO/tools/$f"; fi
+for f in run_playlist_monitor.py test_run_playlist_monitor.py painel.py test_painel.py; do
+  instalar_item "$PACOTE/tools/$f" "$DESTINO/tools/$f" "tools/$f" || true
 done
-if [ -d "$DESTINO/tools/templates" ]; then ok "tools/templates já existe"; else run cp -R "$PACOTE/templates" "$DESTINO/tools/templates"; fi
-if [ -e "$DESTINO/.hermes.md" ]; then
-  if cmp -s "$PACOTE/hermes/HERMES.md" "$DESTINO/.hermes.md"; then ok ".hermes.md já está igual"; else aviso ".hermes.md já existe e difere; mantido como está"; fi
-else
-  run cp "$PACOTE/hermes/HERMES.md" "$DESTINO/.hermes.md"
-  ok ".hermes.md criado (contexto que o Hermes lê ao abrir nesta pasta)"
-fi
+instalar_item "$PACOTE/tools/painel" "$DESTINO/tools/painel" "tools/painel" || true
+instalar_item "$PACOTE/templates" "$DESTINO/tools/templates" "tools/templates" || true
+instalar_item "$PACOTE/hermes/HERMES.md" "$DESTINO/.hermes.md" ".hermes.md (contexto que o Hermes lê nesta pasta)" || true
 if [ -x "$DESTINO/.venv/bin/python" ]; then ok "venv já existe"; else run "$PY" -m venv "$DESTINO/.venv"; fi
 run "$DESTINO/.venv/bin/python" -m pip install --quiet --upgrade pip
 run "$DESTINO/.venv/bin/python" -m pip install --quiet -r "$PACOTE/requirements.txt"
 
 passo "5b. Testes offline (sem rede, sem downloads)"
 if [ "$DRY_RUN" = 1 ]; then
-  printf '  [dry-run] python -m unittest (canonical-app e monitor)\n'
+  printf '  [dry-run] python -m unittest (canonical-app, monitor e painel)\n'
 else
   (cd "$DESTINO/tools/canonical-app" && "$DESTINO/.venv/bin/python" -m unittest -q) && ok "canonical-app"
-  (cd "$DESTINO/tools" && "$DESTINO/.venv/bin/python" -m unittest -q test_run_playlist_monitor) && ok "monitor"
+  (cd "$DESTINO/tools" && "$DESTINO/.venv/bin/python" -m unittest -q test_run_playlist_monitor test_painel) && ok "monitor e painel"
 fi
 
 # 6. slskd ----------------------------------------------------------------------
@@ -253,7 +267,59 @@ LAUNCH
   fi
   ok "criado; não inicia no login do macOS"
 fi
-if [ "$INICIAR" = 1 ]; then run open "$SLSKD_APP"; fi
+
+# 8b. Painel --------------------------------------------------------------------
+passo "8b. App ~/Applications/Soulseek Playlist.app (painel)"
+if [ -d "$PAINEL_APP" ] && [ "$ATUALIZAR" = 0 ]; then ok "já existe"; else
+  run mkdir -p "$PAINEL_APP/Contents/MacOS"
+  if [ "$DRY_RUN" = 0 ]; then
+    cat > "$PAINEL_APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>Soulseek Playlist</string>
+  <key>CFBundleIdentifier</key><string>local.soulseek-playlist.painel</string>
+  <key>CFBundleVersion</key><string>1.1</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleExecutable</key><string>soulseek-playlist</string>
+  <key>LSUIElement</key><true/>
+</dict></plist>
+PLIST
+    {
+      echo '#!/bin/bash'
+      echo '# Sobe o slskd e o painel, se preciso, e abre o painel no navegador.'
+      echo 'set -u'
+      printf 'BASE=%q\n' "$DESTINO"
+      printf 'SLSKD_BIN=%q\n' "$SLSKD_DIR"
+      printf 'PORTA=%q\n' "$PAINEL_PORTA"
+      cat <<'LAUNCH'
+DATA="$HOME/Library/Application Support/slskd"
+umask 077
+mkdir -p "$BASE/operations" "$DATA/logs"
+if ! /usr/bin/curl --silent --fail http://127.0.0.1:5030/ >/dev/null; then
+  (cd "$SLSKD_BIN" && /usr/bin/nohup "$SLSKD_BIN/slskd" --app-dir "$DATA" --config "$DATA/slskd.yml" \
+    --http-ip-address 127.0.0.1 --no-https >>"$DATA/logs/service.stdout.log" 2>>"$DATA/logs/service.stderr.log" </dev/null &)
+fi
+if ! /usr/bin/curl --silent --fail "http://127.0.0.1:$PORTA/api/estado" >/dev/null; then
+  /usr/bin/nohup "$BASE/.venv/bin/python" "$BASE/tools/painel.py" --base "$BASE" --port "$PORTA" \
+    >>"$BASE/operations/painel.log" 2>&1 </dev/null &
+fi
+for _ in $(seq 1 30); do
+  if /usr/bin/curl --silent --fail "http://127.0.0.1:$PORTA/api/estado" >/dev/null; then
+    /usr/bin/open "http://127.0.0.1:$PORTA/"
+    exit 0
+  fi
+  /bin/sleep 1
+done
+/usr/bin/osascript -e 'display alert "O painel não iniciou" message "Veja operations/painel.log na pasta Soulseek-Playlist."'
+exit 1
+LAUNCH
+    } > "$PAINEL_APP/Contents/MacOS/soulseek-playlist"
+    chmod 700 "$PAINEL_APP/Contents/MacOS/soulseek-playlist"
+  fi
+  ok "criado; abre o painel em http://127.0.0.1:$PAINEL_PORTA (só local), sobe o slskd se preciso"
+fi
+if [ "$INICIAR" = 1 ]; then run open "$PAINEL_APP"; fi
 
 # 9. Hermes (opcional) ---------------------------------------------------------
 passo "9. Hermes Agent"
@@ -279,6 +345,7 @@ fi
 passo "Resumo"
 ok "App em $DESTINO (python: $DESTINO/.venv/bin/python)"
 ok "slskd em $SLSKD_DIR; painel e API em http://127.0.0.1:5030 (só local)"
-echo "  Próximo passo: abra o slskd, conecte a conta Soulseek e crie uma playlist."
+echo "  Próximo passo: abra o app Soulseek Playlist (em ~/Applications), conecte a conta"
+echo "  Soulseek no painel do slskd e importe uma playlist pelo link do Spotify."
 echo "  Com o Hermes: cd \"$DESTINO\" && hermes --tui  (ele segue o .hermes.md)."
 echo "  Sem o Hermes: siga hermes/HERMES.md, seção \"Criar uma playlist nova\"."

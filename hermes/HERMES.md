@@ -17,36 +17,39 @@ Você opera um app que baixa as faixas de playlists do Spotify pela rede Soulsee
 | --- | --- |
 | `.venv/bin/python` | Python do app; abaixo chamado de `$PY` |
 | `tools/canonical-app/` | Código de referência: `runner.py`, `matching.py`, `refazer_buscas.py`, `external_library.py` |
-| `tools/run_playlist_monitor.py` | Roda um lote longo e mostra um resumo a cada 15 min |
+| `tools/canonical-app/spotify_import.py` | Cria uma playlist a partir do link público do Spotify |
+| `tools/canonical-app/retry_policy.py` | Re-busca automática e pedidos de "rebuscar agora" |
+| `tools/painel.py` | Painel em http://127.0.0.1:5031 com o worker que roda os downloads |
+| `tools/run_playlist_monitor.py` | Roda um lote longo pela linha de comando e mostra um resumo a cada 15 min |
 | `tools/templates/` | `criterios_busca.json` e `playlist.exemplo.json` |
 | `Downloads/<Playlist>/<NNN>/` | Onde o slskd grava cada faixa (NNN = posição com 3 dígitos) |
 | `Incompletos/` | Transferências em andamento do slskd |
 | `<Playlist>/` | Uma pasta por playlist, direto nesta base (o runner depende disso) |
 
-Dentro de `<Playlist>/`: `playlist.json` (catálogo, não muda depois de criado), `criterios_busca.json`, `app/` (cópia do `canonical-app`), `originais/` (o que veio do Spotify ou CSV), e o que o runner cria: `progresso.json`, `relatorio.csv`, `buscas/`, `rebuscas/`, `metadados/`, `operations/`, `Prontas para Rekordbox/`.
+Dentro de `<Playlist>/`: `playlist.json` (catálogo, não muda depois de criado), `criterios_busca.json` (inclui `output_dir`, a pasta escolhida pelo usuário para as faixas prontas), `app/` (cópia do `canonical-app`), `originais/` (o que veio do Spotify), e o que o runner cria: `progresso.json`, `relatorio.csv`, `buscas/`, `metadados/`, `operations/`.
 
 O slskd precisa estar aberto e conectado: `open ~/Applications/slskd.app` (painel em http://127.0.0.1:5030, só local).
 
 ## Criar uma playlist nova
 
-Entrada: URL de uma playlist pública do Spotify ou um CSV exportado (por exemplo, pelo Exportify).
+O usuário normalmente faz isso pelo painel ("+ Nova playlist"). Pela linha de comando:
 
-1. Crie `<Playlist>/` e `<Playlist>/originais/`. O nome da pasta é o nome usado no slskd: sem `/`.
-2. Obtenha as faixas e guarde a fonte bruta em `originais/`:
-   - URL do Spotify: baixe `https://open.spotify.com/embed/playlist/<ID>`. O JSON fica em `<script id="__NEXT_DATA__">`; as faixas estão em `props.pageProps.state.data.entity.trackList` (`uri`, `title`, `subtitle` = artistas, `duration` em ms). Salve como `originais/spotify_embed.json`. Confira a contagem com a página pública; se faltar faixa, peça o CSV ao operador.
-   - CSV: guarde o arquivo original intacto e mapeie as colunas para título, artistas, duração em ms e Spotify ID.
-3. Gere `playlist.json` no formato de `tools/templates/playlist.exemplo.json`. Campos obrigatórios por faixa: `position` (1..n, sem buracos), `spotify_id` (22 caracteres, único), `title`, `artists_display`, `artists` (lista de `{name}`, pode ser vazia), `duration_ms` (inteiro > 0), `version_requires_review` (true quando o título diz "Mixed" ou a versão é ambígua).
-4. Copie `tools/templates/criterios_busca.json` para a pasta. Preencha `playlist_id` e `playlist_name`, e ajuste `format_preference` ao pedido do operador (valores: `MP3_CBR_320`, `WAV`, `FLAC`, `AIFF`, `ALAC`). Mantenha as duas travas em `false`.
-5. Copie `tools/canonical-app/` para `<Playlist>/app/`, sem `__pycache__`.
-6. Se o operador tiver uma planilha da biblioteca, use `external_library.match_library_row` e marque `skip_download` só nas correspondências confirmadas.
-7. Valide sem rede: `$PY "<Playlist>/app/runner.py" --root "<Playlist>"`. Esse modo não busca nada; só confere o catálogo e lista o estado.
+```bash
+$PY tools/canonical-app/spotify_import.py --link "<link público do Spotify>" --destino "<pasta das faixas prontas>"
+```
+
+O importador lê a página pública do Spotify (sem login), cria `<Playlist>/` com catálogo, critérios (travas desligadas) e `app/`, e cria a subpasta `<destino>/<Playlist>`. Limites que você deve explicar ao usuário: só playlists públicas, e o Spotify entrega no máximo as 100 primeiras faixas (o resultado traz `cortada: true` e o total real quando isso acontece).
+
+Ajuste `format_preference` no `criterios_busca.json` só se o usuário pedir (valores: `MP3_CBR_320`, `WAV`, `FLAC`, `AIFF`, `ALAC`). Se houver planilha de uma biblioteca existente, use `external_library.match_library_row` e marque `skip_download` só nas correspondências confirmadas.
+
+Validar sem rede: `$PY "<Playlist>/app/runner.py" --root "<Playlist>"`. Esse modo não busca nada; só confere o catálogo.
 
 ## Baixar
 
-1. Com o "pode baixar" do operador, mude as duas travas para `true`.
+1. Com o "pode baixar" do operador, mude as duas travas para `true` (é o que o botão "Iniciar downloads" do painel faz). Com o painel aberto, o worker dele assume daqui: não rode o runner em paralelo.
 2. Piloto de uma faixa: `$PY "<Playlist>/app/runner.py" --root "<Playlist>" --download --positions 1`. Confirme `completed_verified` e o arquivo em `Prontas para Rekordbox/` antes de seguir.
 3. Lote: `$PY tools/run_playlist_monitor.py --root "<Playlist>"`. Para parar com segurança, crie um arquivo `PARAR` na pasta da playlist.
-4. Rebusca das pendentes: `$PY "<Playlist>/app/refazer_buscas.py" --root "<Playlist>" --notfound-only --search`. Sem `--search`, só lista o que seria buscado.
+4. Rebusca: o worker do painel já devolve as falhas para a busca em 30 min, 1 h, 2 h, 4 h e depois a cada 6 h, por 7 dias. Para pedir agora: `$PY -c "import sys; sys.path.insert(0, 'tools/canonical-app'); import retry_policy; retry_policy.request('<Playlist>', 'todas')"` (ou uma lista de posições).
 
 ## Status no `progresso.json`
 
@@ -59,6 +62,8 @@ Entrada: URL de uma playlist pública do Spotify ou um CSV exportado (por exempl
 | `needs_review` | Versão ambígua: o operador decide |
 | `transfer_failed`, `validation_failed` | Falhou com todos os candidatos tentados |
 | `exists_in_other_library`, `skipped_by_user` | Pulada de propósito |
+
+Campos de re-busca no registro: `retry_count` (vezes que voltou para a busca), `next_retry_at`, `first_failed_at`, `retry_exhausted` (desistiu após 7 dias) e `retry_history`.
 
 ## Como reportar ao operador
 

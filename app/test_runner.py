@@ -619,5 +619,49 @@ class CliTests(unittest.TestCase):
             self.assertFalse((root / 'progresso.json').exists())
 
 
+class OutputDirAndCancelTests(unittest.TestCase):
+    def track(self):
+        return {'position': 1, 'spotify_id': 'fixture1', 'title': 'Fixture',
+                'artists_display': 'Test Artist', 'duration_ms': 1000, 'version_requires_review': False}
+
+    def test_validated_file_goes_to_the_user_chosen_folder(self):
+        seen = []
+        class RecordingValidator:
+            def deliver(self, source, candidate, track, output_dir, profile, existing=None):
+                seen.append(Path(output_dir))
+                return {'final_path': str(Path(output_dir) / 'x.wav'), 'converted': False}
+        posts = []
+        def transport(method, path, payload):
+            if method == 'POST':
+                posts.append(payload)
+                return {}
+            batch = next(p for p in posts if p['id'] == path.rsplit('/', 1)[-1])
+            return {'id': batch['id'], 'transfers': [dict(batch['files'][0], state='Completed, Succeeded', id='tid')]}
+        with tempfile.TemporaryDirectory() as temp:
+            chosen = Path(temp) / 'Minhas Musicas' / 'Playlist'
+            batch = runner.Runner(Path(temp) / 'Playlist', [self.track()], {'automatic_download_enabled': True,
+                'output_dir': str(chosen), 'delivery': {'portable_copy_profile': {}}},
+                api=runner.ApiClient(transport), matcher=lambda *a: [], validator=RecordingValidator(), max_wait=0)
+            batch.find_candidates = lambda t: [{'username': 'p', 'filename': 'a.wav', 'size': 1,
+                                               'format': 'WAV', 'rank': [0], 'search_id': 'sid'}]
+            result = batch.run(download=True)
+            self.assertEqual(result['counts'], {'completed_verified': 1})
+            self.assertEqual(seen, [chosen])
+
+    def test_default_output_stays_inside_the_playlist_and_relative_is_refused(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'Playlist'
+            self.assertEqual(runner.Runner(root, [], {}).output_dir, root / 'Prontas para Rekordbox')
+            with self.assertRaises(ValueError):
+                runner.Runner(root, [], {'output_dir': 'relativa'})
+
+    def test_cancel_removes_one_transfer_with_escaped_user(self):
+        calls = []
+        api = runner.ApiClient(lambda method, path, payload: calls.append((method, path, payload)))
+        api.cancel('user / name', '0f8fad5b-d9cb-469f-a165-70867728950e')
+        self.assertEqual(calls, [('DELETE', 'transfers/downloads/user%20%2F%20name/'
+                                  '0f8fad5b-d9cb-469f-a165-70867728950e?remove=true', None)])
+
+
 if __name__ == '__main__':
     unittest.main()

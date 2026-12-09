@@ -14,7 +14,8 @@ O que é preciso para levar o projeto a outro Mac e o que ainda impede uma migra
 | Contexto do Hermes | Sim | Copia `hermes/HERMES.md` para `~/Music/Soulseek-Playlist/.hermes.md` |
 | slskd | Sim | Baixa o zip `osx-arm64` do GitHub e confere o SHA-256 oficial antes de descompactar |
 | Configuração do slskd | Em parte | Gera `slskd.yml` (chmod 600) com chave de API e senha aleatórias; a senha do painel vai para o Keychain. A conta Soulseek entra por `SOULSEEK_USUARIO`/`SOULSEEK_SENHA` ou pelo painel. |
-| Lançador | Sim | Cria `~/Applications/slskd.app`, que não inicia no login |
+| Lançadores | Sim | Cria `~/Applications/slskd.app` e `~/Applications/Soulseek Playlist.app` (sobe slskd e painel, abre o navegador); nenhum inicia no login |
+| Atualização | Com `--atualizar` | Troca o código de uma instalação anterior e guarda o antigo em `tools/.backup-<data>`; sem a opção, o script para e avisa |
 | Hermes | Em parte, opcional | Baixa o instalador oficial, mostra o SHA-256 e instala. O login do LLM e a configuração de segurança ficam com você (`hermes/RUNBOOK.md`). |
 
 ## Versões de referência
@@ -32,7 +33,7 @@ O que é preciso para levar o projeto a outro Mac e o que ainda impede uma migra
 | --- | --- | --- |
 | ffmpeg com caminho fixo (`/opt/homebrew/bin`) | Não roda em Mac Intel nem com ffmpeg fora do Homebrew | Ler o caminho de uma variável de ambiente |
 | `progresso.json` grava caminhos absolutos | Uma playlist em andamento não muda de usuário ou de máquina | Gravar caminhos relativos à pasta da playlist |
-| Criar playlist não tem comando | Depende do Hermes ou de seguir o procedimento à mão | Um `nova_playlist.py` a partir de URL ou CSV |
+| Importação depende da página pública do Spotify | Uma mudança no HTML do Spotify interrompe a importação; o limite é de 100 faixas | Ajustar `spotify_import.py`; ou aceitar CSV como entrada alternativa |
 | Uma conta Soulseek por vez | Duas máquinas com a mesma conta se derrubam | Uma conta por máquina |
 
 ## Verificação na máquina nova

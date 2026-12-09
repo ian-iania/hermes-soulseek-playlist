@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+"""Painel local do Soulseek-Playlist (http://127.0.0.1:5031).
+
+Mostra o progresso de cada playlist, importa playlists pelo link do Spotify,
+abre o seletor de pasta do macOS e mantém um worker que roda o runner e as
+re-buscas. Só escuta em 127.0.0.1 e só aceita o próprio endereço como Host.
+"""
+
+import argparse
+import datetime
+import json
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+HERE = Path(__file__).resolve().parent
+for candidate in (HERE / 'canonical-app', HERE.parent / 'app'):
+    if (candidate / 'runner.py').is_file():
+        sys.path.insert(0, str(candidate))
+        break
+
+import painel_estado  # noqa: E402
+import retry_policy  # noqa: E402
+import runner  # noqa: E402
+import spotify_import  # noqa: E402
+
+PORT = 5031
+MIN_GAP_SECONDS = 30          # intervalo mínimo entre duas execuções da mesma playlist
+SLSKD_CHECK_SECONDS = 20
+MAX_BODY = 64 * 1024
+INDEX = HERE / 'painel' / 'index.html'
+
+
+def now():
+    return time.time()
+
+
+def log(message):
+    stamp = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+    print(f'{stamp} {message}', file=sys.stderr, flush=True)
+
+
+def playlists(base):
+    base = Path(base)
+    if not base.is_dir():
+        return []
+    return sorted((path for path in base.iterdir()
+                   if path.is_dir() and not path.name.startswith('.') and painel_estado.is_playlist(path)),
+                  key=lambda path: path.name.casefold())
+
+
+def is_active(root):
+    criteria = json.loads((Path(root) / 'criterios_busca.json').read_text(encoding='utf-8'))
+    return (criteria.get('automatic_download_enabled') is True and criteria.get('user_authorized_downloads') is True
+            and not (Path(root) / 'PARAR').exists())
+
+
+class Worker(threading.Thread):
+    """Roda, uma playlist por vez, as re-buscas devidas e o runner com --download."""
+
+    def __init__(self, base, interval=10, api_factory=None, popen=subprocess.Popen, python=sys.executable):
+        super().__init__(daemon=True, name='worker')
+        self.base, self.interval, self.popen, self.python = Path(base), interval, popen, python
+        self.api_factory = api_factory or runner.make_local_api
+        self.wake, self.stopping = threading.Event(), threading.Event()
+        self.current, self.process, self.last_cycle, self.last_error = None, None, None, None
+        self.last_run, self._api = {}, None
+        self.slskd = {'online': False, 'logado': False, 'verificado_em': None}
+
+    def api(self):
+        if self._api is None:
+            try:
+                self._api = self.api_factory()
+            except (OSError, ValueError):
+                return None
+        return self._api
+
+    def refresh_slskd(self, force=False):
+        if not force and self.slskd['verificado_em'] and now() - self.slskd['verificado_em'] < SLSKD_CHECK_SECONDS:
+            return self.slskd
+        api = self.api()
+        state = {'online': False, 'logado': False, 'verificado_em': now()}
+        if api is not None:
+            try:
+                application = api.request('GET', 'application') or {}
+                state.update(online=True, logado=bool((application.get('server') or {}).get('isLoggedIn')))
+            except runner.ApiError:
+                self._api = None  # a chave pode ter mudado; relê na próxima vez
+        self.slskd = state
+        return state
+
+    def run(self):
+        while not self.stopping.is_set():
+            try:
+                self.cycle()
+            except Exception as exc:  # o worker não pode morrer por uma playlist
+                self.last_error = type(exc).__name__ + ': ' + str(exc)
+                log('worker: ' + self.last_error)
+            self.last_cycle = now()
+            self.wake.wait(self.interval)
+            self.wake.clear()
+
+    def cycle(self):
+        slskd = self.refresh_slskd()
+        for root in playlists(self.base):
+            if self.stopping.is_set():
+                return
+            if not is_active(root):
+                continue
+            try:
+                result = retry_policy.apply(root, api=self.api() if slskd['online'] else None)
+                if result['reset']:
+                    log(f'{root.name}: {len(result["reset"])} faixa(s) voltaram para a busca')
+            except RuntimeError:
+                continue  # outro runner (manual?) está ativo nesta playlist
+            if not slskd['logado'] or not painel_estado.has_work(root):
+                continue
+            if now() - self.last_run.get(root.name, 0) < MIN_GAP_SECONDS:
+                continue
+            self.run_runner(root)
+
+    def run_runner(self, root):
+        operations = root / 'operations'
+        operations.mkdir(mode=0o700, exist_ok=True)
+        log_path = operations / ('painel-runner-' + datetime.date.today().strftime('%Y%m%d') + '.log')
+        command = [self.python, str(root / 'app' / 'runner.py'), '--root', str(root), '--download']
+        self.current = root.name
+        try:
+            with log_path.open('a', encoding='utf-8') as stream:
+                stream.write(f'\n== {datetime.datetime.now().astimezone().isoformat(timespec="seconds")}\n')
+                stream.flush()
+                self.process = self.popen(command, cwd=str(root), stdout=stream, stderr=subprocess.STDOUT)
+                code = self.process.wait()
+            if code != 0:
+                self.last_error = f'{root.name}: runner terminou com código {code} (veja {log_path.name})'
+                log(self.last_error)
+        finally:
+            self.process, self.current = None, None
+            self.last_run[root.name] = now()
+
+    def stop(self):
+        self.stopping.set()
+        self.wake.set()
+        process = self.process
+        if process is not None and process.poll() is None:
+            process.terminate()  # o runner trata SIGTERM e grava o estado antes de sair
+
+
+def choose_folder(initial=None, run=subprocess.run):
+    """Seletor de pasta nativo do macOS (tem o botão Nova Pasta). None se cancelado."""
+    script = ['-e', 'activate']
+    prompt = 'Escolha onde salvar as faixas prontas'
+    if initial and Path(initial).is_dir():
+        quoted = '"' + str(initial).replace('\\', '\\\\').replace('"', '\\"') + '"'
+        script += ['-e', f'POSIX path of (choose folder with prompt "{prompt}" '
+                         f'default location (POSIX file {quoted}))']
+    else:
+        script += ['-e', f'POSIX path of (choose folder with prompt "{prompt}")']
+    try:
+        result = run(['osascript'] + script, capture_output=True, text=True, timeout=900)
+    except OSError:
+        raise RuntimeError('O seletor de pasta só existe no macOS.') from None
+    if result.returncode != 0:
+        if '-128' in (result.stderr or ''):
+            return None
+        raise RuntimeError('O seletor de pasta não abriu: ' + (result.stderr or '').strip()[:200])
+    return result.stdout.strip().rstrip('/') or None
+
+
+class Painel:
+    def __init__(self, base, worker, port=PORT, chooser=choose_folder, opener=None, importer=None):
+        self.base, self.worker, self.port = Path(base).expanduser(), worker, port
+        self.chooser, self.importer = chooser, importer or spotify_import.create_project
+        self.opener = opener or (lambda path: subprocess.run(['open', str(path)], check=False))
+
+    def root(self, pasta):
+        name = str(pasta or '')
+        root = self.base / name
+        if not name or name != Path(name).name or name.startswith('.') or not painel_estado.is_playlist(root):
+            raise LookupError('Playlist não encontrada')
+        return root
+
+    def estado(self):
+        current = self.worker.current if self.worker else None
+        summaries = []
+        for root in playlists(self.base):
+            state = painel_estado.playlist_state(root, now(), worker=current)
+            state.pop('faixas')
+            summaries.append(state)
+        slskd = self.worker.refresh_slskd() if self.worker else {'online': False, 'logado': False}
+        return {'base': str(self.base), 'slskd': slskd, 'playlists': summaries, 'agora': now(),
+                'worker': {'atual': current, 'ultimo_ciclo': self.worker.last_cycle if self.worker else None,
+                           'ultimo_erro': self.worker.last_error if self.worker else None}}
+
+    def playlist(self, pasta):
+        current = self.worker.current if self.worker else None
+        return painel_estado.playlist_state(self.root(pasta), now(), worker=current)
+
+    def action(self, path, body):
+        if path == '/api/importar':
+            destino = str(body.get('destino') or '').strip()
+            return self.importer(self.base, body.get('link'), destino)
+        if path == '/api/escolher-pasta':
+            chosen = self.chooser(body.get('inicial') or str(Path.home() / 'Music'))
+            return {'caminho': chosen, 'cancelado': chosen is None}
+        root = self.root(body.get('pasta'))
+        if path == '/api/iniciar':
+            criteria_path = root / 'criterios_busca.json'
+            criteria = json.loads(criteria_path.read_text(encoding='utf-8'))
+            criteria.update(automatic_download_enabled=True, user_authorized_downloads=True,
+                            status='downloads_authorized_in_painel', authorized_at=now())
+            runner.atomic_json(criteria_path, criteria)
+            (root / 'PARAR').unlink(missing_ok=True)
+        elif path == '/api/pausar':
+            (root / 'PARAR').write_text('Pausado pelo painel.\n', encoding='utf-8')
+        elif path == '/api/rebuscar':
+            positions = body.get('posicoes') or 'todas'
+            if positions != 'todas' and not (isinstance(positions, list) and positions and
+                                             all(isinstance(p, int) and p > 0 for p in positions)):
+                raise ValueError('posicoes deve ser "todas" ou uma lista de números')
+            retry_policy.request(root, positions)
+        elif path == '/api/abrir':
+            target = Path(painel_estado.playlist_state(root, now())['destino']) if body.get('alvo') == 'destino' else root
+            if not target.is_dir():
+                raise LookupError('Pasta ainda não existe')
+            self.opener(target)
+        else:
+            raise LookupError('Ação desconhecida')
+        if self.worker:
+            self.worker.wake.set()
+        return {'ok': True}
+
+
+def make_handler(painel):
+    allowed_hosts = {f'127.0.0.1:{painel.port}', f'localhost:{painel.port}'}
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = 'SoulseekPlaylist'
+
+        def log_message(self, fmt, *args):
+            return
+
+        def send(self, status, payload, content_type='application/json; charset=utf-8'):
+            body = payload if isinstance(payload, bytes) else json.dumps(payload, ensure_ascii=False).encode('utf-8')
+            self.send_response(status)
+            self.send_header('Content-Type', content_type)
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('X-Frame-Options', 'DENY')
+            self.send_header('Referrer-Policy', 'no-referrer')
+            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+                             "style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def guard(self):
+            if self.headers.get('Host') not in allowed_hosts:
+                self.send(403, {'erro': 'Host não permitido'})
+                return False
+            return True
+
+        def do_GET(self):
+            if not self.guard():
+                return
+            url = urlparse(self.path)
+            try:
+                if url.path in ('/', '/index.html'):
+                    self.send(200, INDEX.read_bytes(), 'text/html; charset=utf-8')
+                elif url.path == '/api/estado':
+                    self.send(200, painel.estado())
+                elif url.path == '/api/playlist':
+                    self.send(200, painel.playlist(parse_qs(url.query).get('pasta', [''])[0]))
+                else:
+                    self.send(404, {'erro': 'Não encontrado'})
+            except LookupError as exc:
+                self.send(404, {'erro': str(exc)})
+
+        def do_POST(self):
+            if not self.guard():
+                return
+            # Cabeçalho próprio + JSON: outro site aberto no navegador não consegue
+            # enviar isso sem um preflight CORS, que este servidor nunca autoriza.
+            if self.headers.get('X-Painel') != '1' or \
+                    not (self.headers.get('Content-Type') or '').startswith('application/json'):
+                self.send(403, {'erro': 'Requisição recusada'})
+                return
+            length = int(self.headers.get('Content-Length') or 0)
+            if length > MAX_BODY:
+                self.send(413, {'erro': 'Requisição grande demais'})
+                return
+            try:
+                body = json.loads(self.rfile.read(length) or b'{}')
+                if not isinstance(body, dict):
+                    raise ValueError('JSON inválido')
+                self.send(200, painel.action(urlparse(self.path).path, body))
+            except spotify_import.SpotifyImportError as exc:
+                self.send(400, {'erro': str(exc)})
+            except LookupError as exc:
+                self.send(404, {'erro': str(exc)})
+            except (ValueError, RuntimeError) as exc:
+                self.send(400, {'erro': str(exc)})
+            except Exception as exc:
+                log('erro: ' + type(exc).__name__ + ': ' + str(exc))
+                self.send(500, {'erro': 'Erro interno (' + type(exc).__name__ + ')'})
+
+        def do_OPTIONS(self):
+            self.send(405, {'erro': 'Não permitido'})
+
+    return Handler
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('--base', type=Path, default=Path.home() / 'Music/Soulseek-Playlist')
+    parser.add_argument('--port', type=int, default=PORT)
+    parser.add_argument('--sem-worker', action='store_true', help='Só o painel, sem rodar downloads.')
+    args = parser.parse_args(argv)
+    worker = None if args.sem_worker else Worker(args.base)
+    painel = Painel(args.base, worker, port=args.port)
+    server = ThreadingHTTPServer(('127.0.0.1', args.port), make_handler(painel))
+    if worker:
+        worker.start()
+    log(f'painel em http://127.0.0.1:{args.port}/ (base {args.base})')
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if worker:
+            worker.stop()
+        server.server_close()
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
