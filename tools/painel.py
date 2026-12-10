@@ -24,6 +24,7 @@ for candidate in (HERE / 'canonical-app', HERE.parent / 'app'):
         break
 
 import painel_estado  # noqa: E402
+import reconexao  # noqa: E402
 import retry_policy  # noqa: E402
 import slskd_conta  # noqa: E402
 import runner  # noqa: E402
@@ -63,9 +64,12 @@ def is_active(root):
 class Worker(threading.Thread):
     """Roda, uma playlist por vez, as re-buscas devidas e o runner com --download."""
 
-    def __init__(self, base, interval=10, api_factory=None, popen=subprocess.Popen, python=sys.executable):
+    def __init__(self, base, interval=10, api_factory=None, popen=subprocess.Popen, python=sys.executable,
+                 conta=None):
         super().__init__(daemon=True, name='worker')
         self.base, self.interval, self.popen, self.python = Path(base), interval, popen, python
+        self.conta = conta or slskd_conta
+        self.reconexao = reconexao.Reconexao()
         self.api_factory = api_factory or runner.make_local_api
         self.wake, self.stopping = threading.Event(), threading.Event()
         self.current, self.process, self.last_cycle, self.last_error = None, None, None, None
@@ -107,6 +111,7 @@ class Worker(threading.Thread):
 
     def cycle(self):
         slskd = self.refresh_slskd()
+        self.reconectar_se_preciso(slskd)
         for root in playlists(self.base):
             if self.stopping.is_set():
                 return
@@ -123,6 +128,26 @@ class Worker(threading.Thread):
             if now() - self.last_run.get(root.name, 0) < MIN_GAP_SECONDS:
                 continue
             self.run_runner(root)
+
+    def reconectar_se_preciso(self, slskd):
+        """Conta configurada, conta caída e música para buscar: pede a reconexão sozinho."""
+        if not slskd['online']:
+            return  # slskd fora do ar: quem o liga é o app Soulseek Playlist
+        self.reconexao.observar(slskd['logado'], now())
+        if slskd['logado'] or not self.conta.current_username():
+            return
+        if not any(is_active(root) and painel_estado.has_work(root) for root in playlists(self.base)):
+            return
+        acao = self.reconexao.acao(now())
+        if acao is None:
+            return
+        try:
+            self.conta.restart()  # o slskd sobe de novo e entra com a conta gravada no slskd.yml
+            self._api = None
+            log(f'Soulseek desconectado: reconexão automática (tentativa {self.reconexao.tentativas})')
+        except Exception as exc:  # a próxima tentativa vem no tempo do plano
+            log(f'reconexão automática falhou: {type(exc).__name__}')
+        self.slskd['verificado_em'] = None  # confere o resultado no próximo ciclo
 
     def run_runner(self, root):
         operations = root / 'operations'
@@ -195,6 +220,7 @@ class Painel:
             summaries.append(state)
         slskd = dict(self.worker.refresh_slskd() if self.worker else {'online': False, 'logado': False})
         slskd['usuario'] = self.conta.current_username()
+        slskd['reconexao'] = self.worker.reconexao.resumo(now()) if self.worker else None
         return {'base': str(self.base), 'slskd': slskd, 'playlists': summaries, 'agora': now(),
                 'worker': {'atual': current, 'ultimo_ciclo': self.worker.last_cycle if self.worker else None,
                            'ultimo_erro': self.worker.last_error if self.worker else None}}
@@ -205,6 +231,7 @@ class Painel:
 
     def _slskd_mudou(self):
         if self.worker:
+            self.worker.reconexao.reset(now())  # o usuário agiu: recomeça o plano e desfaz a pausa
             self.worker._api = None
             self.worker.slskd['verificado_em'] = None  # reconsulta já no próximo pedido
             self.worker.wake.set()

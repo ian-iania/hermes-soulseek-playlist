@@ -66,7 +66,7 @@ O topo do painel deve dizer **"Soulseek conectado"**. Se disser "desconectada", 
 ## No dia a dia
 
 - **Abrir o app:** **Command + espaço**, digite `Soulseek Playlist` e aperte **Enter**. Ele também fica no Finder em **Ir** → **Início** → **Aplicativos**.
-- **Deixe o Mac ligado e acordado** enquanto baixa. Fechar a tampa ou deixar o Mac dormir pausa os downloads; eles continuam quando o Mac acordar. Se você desligar o Mac, abra o app de novo depois.
+- **Deixe o Mac ligado e acordado** enquanto baixa. Fechar a tampa ou deixar o Mac dormir pausa os downloads; quando o Mac acorda, o app reconecta sozinho ao Soulseek (a conta fica salva) e os downloads continuam. Se você desligar o Mac, abra o app de novo depois.
 - **Pausar e retomar:** botões **Pausar** e **Retomar** no painel.
 - **Onde ficam as músicas:** na pasta que você escolheu, numa subpasta com o nome da playlist. O botão **Abrir pasta das prontas** abre essa pasta.
 - **Atualizar o app:** abra o Terminal e cole a mesma linha do Passo 2. Suas playlists e músicas ficam como estão.

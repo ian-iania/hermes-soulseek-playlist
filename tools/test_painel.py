@@ -4,6 +4,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -186,9 +187,10 @@ class ServerTests(unittest.TestCase):
 
 class FakeApi:
     def __init__(self, logged=True):
-        self.logged, self.cancelled = logged, []
+        self.logged, self.cancelled, self.calls = logged, [], []
 
     def request(self, method, path, payload=None):
+        self.calls.append((method, path))
         return {'server': {'isLoggedIn': self.logged}}
 
     def cancel(self, username, transfer_id):
@@ -206,13 +208,57 @@ class FakeProcess:
         return 0
 
 
+class FakeConta:
+    def __init__(self, usuario='dj'):
+        self.usuario, self.restarts = usuario, 0
+
+    def current_username(self):
+        return self.usuario
+
+    def restart(self):
+        self.restarts += 1
+
+
 class WorkerTests(unittest.TestCase):
-    def worker(self, base, logged=True):
+    def worker(self, base, logged=True, conta=None):
         runs = []
         def popen(command, **kwargs):
             runs.append(Path(command[3]).name)
             return FakeProcess(command)
-        return painel.Worker(base, api_factory=lambda: FakeApi(logged), popen=popen), runs
+        self.api = FakeApi(logged)
+        return painel.Worker(base, api_factory=lambda: self.api, popen=popen,
+                             conta=conta or FakeConta()), runs
+
+    def cycle_at(self, worker, t):
+        with mock.patch.object(painel, 'now', lambda: t):
+            worker.slskd['verificado_em'] = None
+            worker.cycle()
+
+    def test_reconnects_automatically_with_saved_account_when_there_is_work(self):
+        with tempfile.TemporaryDirectory() as temp:
+            make_playlist(temp, 'A', ['pending'], authorized=True)
+            conta = FakeConta()
+            worker, runs = self.worker(temp, logged=False, conta=conta)
+            self.cycle_at(worker, 1000)
+            self.assertEqual(conta.restarts, 0)   # 30 s para o próprio slskd tentar
+            self.cycle_at(worker, 1030)
+            self.assertEqual(conta.restarts, 1)   # reinicia o slskd, que entra com a conta gravada
+            self.assertEqual(runs, [])            # só busca depois de conectado
+            self.assertEqual(painel.Painel(Path(temp), worker, conta=conta).estado()['slskd']['reconexao']['estado'],
+                             'tentando')
+            self.api.logged = True
+            self.cycle_at(worker, 1060)
+            self.assertEqual(runs, ['A'])
+
+    def test_no_reconnect_without_work_or_without_account(self):
+        for statuses, usuario in ((['completed_verified'], 'dj'), (['pending'], None)):
+            with tempfile.TemporaryDirectory() as temp:
+                make_playlist(temp, 'A', statuses, authorized=True)
+                conta = FakeConta(usuario=usuario)
+                worker, _ = self.worker(temp, logged=False, conta=conta)
+                for t in (1000, 1100, 1500):
+                    self.cycle_at(worker, t)
+                self.assertEqual(conta.restarts, 0)
 
     def test_runs_only_authorized_unpaused_playlists_with_work(self):
         with tempfile.TemporaryDirectory() as temp:

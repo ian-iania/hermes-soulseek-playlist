@@ -22,7 +22,21 @@ flowchart TD
 
 ## Conta Soulseek
 
+### Reconexão automática
+
+O nome e a senha ficam gravados no Mac desde a primeira conexão, em `~/Library/Application Support/slskd/slskd.yml`, um arquivo que só o seu usuário pode ler. Quando a conexão cai (por exemplo, porque o Mac dormiu), o painel reconecta sozinho, desde que haja músicas para buscar ou baixar:
+
+1. Espera 30 segundos, para o próprio slskd tentar.
+2. Reinicia o slskd, que entra de novo com a conta gravada. O topo mostra **"Reconectando … ao Soulseek…"**.
+3. Se não der certo, tenta de novo depois de 2, 5, 10 e 15 minutos, e então a cada 30 minutos.
+
+Se a conta cair de novo logo depois de reconectar, duas vezes seguidas, quase sempre ela está aberta em outro programa. Reconectar outra vez derrubaria esse programa, e os dois ficariam se derrubando. Por isso a reconexão automática pausa por 1 hora e o painel explica o motivo. O botão **Reconectar** desfaz a pausa na hora.
+
+Com o Mac dormindo nada acontece: a reconexão vem quando ele acorda.
+
 ### "Conta Soulseek desconectada" depois de já ter funcionado
+
+Se o painel estiver reconectando sozinho (veja acima), não é preciso fazer nada.
 
 **O que acontece:** a conta conectou, as buscas começaram e depois tudo parou.
 
@@ -117,7 +131,7 @@ Desde a versão com o botão **Reconectar**, se a conta cair no meio do lote, o 
 
 ### Tudo parado, mas a conta está conectada
 
-- **O Mac dormiu?** Com a tampa fechada ou o Mac em repouso, os downloads param. Eles continuam quando o Mac acordar.
+- **O Mac dormiu?** Com a tampa fechada ou o Mac em repouso, os downloads param. Quando o Mac acorda, o painel reconecta a conta sozinho e os downloads continuam.
 - **A playlist está pausada?** Se aparecer o botão **Retomar**, clique nele.
 - **Outra playlist está sendo processada?** O painel trabalha uma playlist por vez; o topo mostra "Trabalhando em: …".
 

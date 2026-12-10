@@ -126,7 +126,7 @@ Cada arquivo baixado é conferido pela sua "impressão digital" (SHA-256); se n�
 | Não encontradas | Ninguém tinha a música nos 7 dias de tentativas |
 | Revisar versão | O título é ambíguo (por exemplo, "Mixed"): decida se quer essa faixa |
 
-O botão **Conta Soulseek**, no topo do painel, troca a conta. **Use a conta só neste app:** o Soulseek aceita uma conexão por conta, e abrir a mesma conta no SoulseekQt, no Nicotine+ ou em outro computador derruba este app. Se aparecer "desconectada" depois de já ter funcionado, feche o outro programa e clique em **Reconectar**; se nunca conectou, o nome escolhido provavelmente já era de outra pessoa.
+O nome e a senha ficam salvos no Mac depois da primeira conexão. Se a conexão cair (por exemplo, quando o Mac dorme), o painel reconecta sozinho assim que houver música para buscar. O botão **Conta Soulseek**, no topo do painel, troca a conta. **Use a conta só neste app:** o Soulseek aceita uma conexão por conta, e abrir a mesma conta no SoulseekQt, no Nicotine+ ou em outro computador derruba este app. Se aparecer "desconectada" depois de já ter funcionado, feche o outro programa e clique em **Reconectar**; se nunca conectou, o nome escolhido provavelmente já era de outra pessoa.
 
 ## Perguntas rápidas
 

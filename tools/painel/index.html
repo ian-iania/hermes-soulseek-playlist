@@ -167,7 +167,9 @@ async function api(path, body) {
 function desenharTopo() {
   const s = estado.slskd, pill = document.getElementById('slskd');
   const [cor, texto] = !s.online ? ['var(--critical)', 'slskd fora do ar: abra o slskd'] :
-    !s.logado ? ['var(--warning)', s.usuario ? `Conta Soulseek "${s.usuario}" desconectada` : 'Nenhuma conta Soulseek configurada'] :
+    !s.logado ? ['var(--warning)', !s.usuario ? 'Nenhuma conta Soulseek configurada' :
+      (s.reconexao && s.reconexao.estado === 'tentando') ? `Reconectando "${s.usuario}" ao Soulseek…` :
+      `Conta Soulseek "${s.usuario}" desconectada`] :
     ['var(--good)', 'Soulseek conectado' + (s.usuario ? ' como ' + s.usuario : '')];
   pill.replaceChildren(dot(cor), el('span', {}, texto));
   if (s.online && !s.logado && s.usuario) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: reconectar }, 'Reconectar'));
@@ -210,7 +212,12 @@ function desenharDetalhe() {
 
   const avisos = [];
   if (d.cortada) avisos.push(el('div', { class: 'aviso' }, `O Spotify só entrega as 100 primeiras faixas: ${k.total} de ${d.total_publico} foram importadas.`));
-  if (d.situacao !== 'nao_iniciada' && !estado.slskd.logado) avisos.push(el('div', { class: 'aviso erro' },
+  const rx = estado.slskd.reconexao;
+  if (d.situacao !== 'nao_iniciada' && !estado.slskd.logado && estado.slskd.online && rx && rx.estado === 'tentando')
+    avisos.push(el('div', { class: 'aviso' }, 'O Soulseek caiu (por exemplo, porque o Mac dormiu). O app está reconectando sozinho com a conta salva; não precisa fazer nada.'));
+  else if (d.situacao !== 'nao_iniciada' && !estado.slskd.logado && rx && rx.estado === 'pausada')
+    avisos.push(el('div', { class: 'aviso erro' }, rx.mensagem + ' ', el('a', { href: 'https://github.com/ian-iania/hermes-soulseek-playlist/blob/main/docs/PROBLEMAS.md', target: '_blank', rel: 'noopener noreferrer' }, 'Mais ajuda')));
+  else if (d.situacao !== 'nao_iniciada' && !estado.slskd.logado) avisos.push(el('div', { class: 'aviso erro' },
     'Os downloads estão parados porque o Soulseek não está conectado. Causa mais comum: a mesma conta aberta em outro programa Soulseek ou em outro computador. Feche o outro programa e clique em "Reconectar" no topo do painel. ',
     el('a', { href: 'https://github.com/ian-iania/hermes-soulseek-playlist/blob/main/docs/PROBLEMAS.md', target: '_blank', rel: 'noopener noreferrer' }, 'Mais ajuda')));
 

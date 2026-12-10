@@ -492,7 +492,15 @@ class Runner:
             self.poll_active(selected)
             self.fill_slots(selected)
         deadline = self.clock() + self.max_wait
+        next_login_check = self.clock() + 60
         while self.clock() < deadline and not self.stop_requested() and not self.disconnected:
+            if self.clock() >= next_login_check:
+                # Conta caiu durante a espera (Mac dormiu, outro programa...): encerra a rodada para
+                # o painel reconectar, em vez de esperar até o fim do prazo.
+                next_login_check = self.clock() + 60
+                if self.soulseek_offline():
+                    self.disconnected = True
+                    break
             self.poll_active(selected)
             self.fill_slots(selected)
             if not any(self.active(records[str(t['position'])]) and
