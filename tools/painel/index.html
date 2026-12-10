@@ -45,6 +45,7 @@ section#detalhe { padding: 20px 24px; min-width: 0; }
 .titulo h2 { margin: 0; font-size: 22px; }
 .destino { color: var(--muted); font-size: 12.5px; word-break: break-all; }
 .acoes { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
+a.ajuda-link { color: var(--muted, inherit); font-size: 13px; margin-right: 4px; }
 .aviso { border-radius: 8px; padding: 8px 12px; margin: 10px 0; background: var(--warn-bg); color: var(--warn-ink); }
 .erro { background: var(--err-bg); color: var(--err-ink); }
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 8px 0 14px; }
@@ -83,6 +84,7 @@ dialog input { width: 100%; font: inherit; padding: 7px 10px; border: 1px solid 
   <span class="pill" id="slskd"><span class="dot"></span><span>Verificando o slskd…</span></span>
   <span class="pill" id="worker" hidden></span>
   <span class="spacer"></span>
+  <a class="ajuda-link" href="https://github.com/ian-iania/hermes-soulseek-playlist/blob/main/docs/PROBLEMAS.md" target="_blank" rel="noopener noreferrer">Problemas?</a>
   <button id="conta">Conta Soulseek</button>
   <button class="primary" id="nova">+ Nova playlist</button>
 </header>
@@ -94,7 +96,8 @@ dialog input { width: 100%; font: inherit; padding: 7px 10px; border: 1px solid 
 <dialog id="dlg">
   <form method="dialog" id="form-nova">
     <h3 style="margin:0 0 4px">Nova playlist</h3>
-    <div class="ajuda">Cole o link de uma playlist <strong>pública</strong> do Spotify. O Spotify entrega no máximo as 100 primeiras faixas.</div>
+    <div class="ajuda">Cole o link de uma playlist do Spotify. O Spotify entrega no máximo as 100 primeiras faixas.</div>
+    <div class="aviso"><strong>A playlist precisa estar pública.</strong> O app lê a lista sem login, então não enxerga playlists privadas. Se a sua for privada: no Spotify, abra a playlist, clique em "…" e escolha "Tornar pública". Só precisa ficar pública durante a importação; depois pode voltar a privada.</div>
     <label for="link">Link da playlist</label>
     <input id="link" placeholder="https://open.spotify.com/playlist/…" autocomplete="off" required>
     <label for="destino">Salvar as faixas prontas em</label>
@@ -115,6 +118,7 @@ dialog input { width: 100%; font: inherit; padding: 7px 10px; border: 1px solid 
   <form method="dialog">
     <h3 style="margin:0 0 4px">Conta Soulseek</h3>
     <div class="ajuda">Ainda não tem conta? Invente um nome (de preferência com números) e uma senha: a conta é criada no primeiro acesso. Se o nome já for de outra pessoa, o topo do painel continua mostrando "desconectada"; aí é só escolher outro.</div>
+    <div class="aviso"><strong>Use esta conta só aqui.</strong> O Soulseek aceita uma conexão por conta: se você abrir a mesma conta no SoulseekQt, Nicotine+ ou em outro computador, este app é desconectado e os downloads param. Quer usar os dois? Crie uma conta para cada um. Para reconectar depois de fechar o outro programa, use o botão "Reconectar" no topo do painel.</div>
     <label for="conta-usuario">Nome de usuário</label>
     <input id="conta-usuario" autocomplete="off" maxlength="30">
     <label for="conta-senha">Senha</label>
@@ -163,9 +167,12 @@ async function api(path, body) {
 function desenharTopo() {
   const s = estado.slskd, pill = document.getElementById('slskd');
   const [cor, texto] = !s.online ? ['var(--critical)', 'slskd fora do ar: abra o slskd'] :
-    !s.logado ? ['var(--warning)', s.usuario ? `Conta Soulseek "${s.usuario}" desconectada` : 'Nenhuma conta Soulseek configurada'] :
+    !s.logado ? ['var(--warning)', !s.usuario ? 'Nenhuma conta Soulseek configurada' :
+      (s.reconexao && s.reconexao.estado === 'tentando') ? `Reconectando "${s.usuario}" ao Soulseek…` :
+      `Conta Soulseek "${s.usuario}" desconectada`] :
     ['var(--good)', 'Soulseek conectado' + (s.usuario ? ' como ' + s.usuario : '')];
   pill.replaceChildren(dot(cor), el('span', {}, texto));
+  if (s.online && !s.logado && s.usuario) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: reconectar }, 'Reconectar'));
   if (s.online && !s.logado) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: abrirConta }, 'Configurar conta'));
   const w = document.getElementById('worker');
   w.hidden = !estado.worker.atual && !estado.worker.ultimo_erro;
@@ -205,7 +212,14 @@ function desenharDetalhe() {
 
   const avisos = [];
   if (d.cortada) avisos.push(el('div', { class: 'aviso' }, `O Spotify só entrega as 100 primeiras faixas: ${k.total} de ${d.total_publico} foram importadas.`));
-  if (d.situacao !== 'nao_iniciada' && !estado.slskd.logado) avisos.push(el('div', { class: 'aviso erro' }, 'Os downloads estão parados porque o Soulseek não está conectado.'));
+  const rx = estado.slskd.reconexao;
+  if (d.situacao !== 'nao_iniciada' && !estado.slskd.logado && estado.slskd.online && rx && rx.estado === 'tentando')
+    avisos.push(el('div', { class: 'aviso' }, 'O Soulseek caiu (por exemplo, porque o Mac dormiu). O app está reconectando sozinho com a conta salva; não precisa fazer nada.'));
+  else if (d.situacao !== 'nao_iniciada' && !estado.slskd.logado && rx && rx.estado === 'pausada')
+    avisos.push(el('div', { class: 'aviso erro' }, rx.mensagem + ' ', el('a', { href: 'https://github.com/ian-iania/hermes-soulseek-playlist/blob/main/docs/PROBLEMAS.md', target: '_blank', rel: 'noopener noreferrer' }, 'Mais ajuda')));
+  else if (d.situacao !== 'nao_iniciada' && !estado.slskd.logado) avisos.push(el('div', { class: 'aviso erro' },
+    'Os downloads estão parados porque o Soulseek não está conectado. Causa mais comum: a mesma conta aberta em outro programa Soulseek ou em outro computador. Feche o outro programa e clique em "Reconectar" no topo do painel. ',
+    el('a', { href: 'https://github.com/ian-iania/hermes-soulseek-playlist/blob/main/docs/PROBLEMAS.md', target: '_blank', rel: 'noopener noreferrer' }, 'Mais ajuda')));
 
   const segs = d.segmentos.filter(s => s.valor > 0);
   const barra = el('div', { class: 'barra', role: 'img', 'aria-label': segs.map(s => `${s.rotulo}: ${s.valor}`).join(', ') },
@@ -302,6 +316,13 @@ document.getElementById('importar').onclick = async () => {
   finally { botao.disabled = false; }
 };
 const dlgConta = document.getElementById('dlg-conta'), msgConta = document.getElementById('msg-conta');
+async function reconectar(ev) {
+  const botao = ev && ev.target;
+  if (botao) { botao.disabled = true; botao.textContent = 'Reconectando…'; }
+  try { await api('/api/reconectar', {}); setTimeout(atualizar, 8000); }
+  catch (e) { if (botao) { botao.disabled = false; botao.textContent = 'Reconectar'; botao.title = e.message; } }
+}
+
 function abrirConta() {
   msgConta.replaceChildren();
   document.getElementById('conta-usuario').value = (estado && estado.slskd.usuario) || '';

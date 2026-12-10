@@ -52,6 +52,15 @@ class ParseTests(unittest.TestCase):
         with self.assertRaises(si.SpotifyImportError):
             si.parse_embed('<html>login</html>')
 
+    def test_private_or_missing_playlist_says_it_must_be_public(self):
+        # Formato real (dez/2026): o embed responde 200 com status 404 dentro dos dados.
+        data = {'props': {'pageProps': {'status': 404, 'title': 'Page not found'}}}
+        page = '<script id="__NEXT_DATA__" type="application/json">' + json.dumps(data) + '</script>'
+        with self.assertRaises(si.SpotifyImportError) as ctx:
+            si.parse_embed(page)
+        self.assertIn('pública', str(ctx.exception))
+        self.assertNotIn('formato', str(ctx.exception))
+
 
 class CatalogTests(unittest.TestCase):
     def test_builds_runner_fields_and_skips_non_tracks(self):
