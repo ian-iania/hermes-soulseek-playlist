@@ -112,6 +112,50 @@ Use o link da playlist: no Spotify, **"…"** → **Compartilhar** → **Copiar 
 
 ---
 
+## Importação do YouTube
+
+Do YouTube o app só lê a lista de vídeos (título, canal e duração); as músicas vêm sempre do Soulseek.
+
+### "Playlist não encontrada: o YouTube só mostra a lista se ela for pública ou não listada"
+
+**O que fazer:** no YouTube, abra a playlist, clique no lápis (ou em **"…"**) e mude a visibilidade para **Pública** ou **Não listada**. Importe de novo. Depois pode voltar a privada.
+
+"Gostei", "Assistir mais tarde" e as listas da biblioteca são sempre privadas: copie os vídeos para uma playlist sua.
+
+### "Este link é de um vídeo, não de uma playlist" / "Mix automático"
+
+Use o link da própria playlist (`youtube.com/playlist?list=…`). Um "Mix" (link com `list=RD…`) é gerado pelo YouTube e muda a cada vez: salve os vídeos numa playlist sua e use o link dela.
+
+### "N vídeos indisponíveis ficaram de fora"
+
+Vídeos apagados, privados ou bloqueados no Brasil não aparecem para quem não está logado. Canais oficiais ("Artista - Topic") às vezes são bloqueados por região. Nada a fazer no app; se quiser a música, adicione-a de novo à playlist (por outro vídeo) e importe de novo, ou ponha o nome numa playlist do Spotify.
+
+### Muitas faixas em "Revisar"
+
+O título de um vídeo é texto livre. O app separa artista e título quando o vídeo segue o padrão "Artista - Título"; os outros ficam em **Revisar** e não são buscados. Para cada um:
+- **Editar:** informe artista e título (mantenha a versão, como "(Original Mix)"). A faixa volta para a fila com o novo nome.
+- **Excluir:** para vídeos que não são música (ou sets inteiros). Digite `excluir` e aperte **Enter**.
+
+Vídeos com mais de 20 minutos vão para "Revisar" porque costumam ser sets, não faixas.
+
+### Faixa achada com artista e título invertidos
+
+Alguns vídeos vêm como "Título - Artista". O app testa as duas leituras com o mesmo resultado de busca e mostra "achada com artista e título invertidos" no detalhe. O arquivo pronto sai com o nome na ordem certa.
+
+### "O formato da página do YouTube mudou"
+
+O app parou para não importar a lista pela metade (leu menos vídeos do que o YouTube anuncia). Avise quem mantém o projeto e, depois da correção, atualize colando de novo a linha de instalação.
+
+---
+
+## Editar e excluir faixas
+
+- **"Esta faixa está na fila ou baixando"**: só dá para editar uma faixa que não está em andamento. Espere terminar ou falhar, ou exclua.
+- **"A alteração entra assim que a rodada terminar"**: a playlist estava numa rodada de downloads. A faixa mostra "alteração pendente" até ser aplicada (em playlists novas, em segundos; nas criadas antes desta versão, em até uns 10 minutos).
+- Excluir não apaga arquivos já prontos no disco e não muda a numeração das outras faixas.
+
+---
+
 ## Faixas que não baixam
 
 O Soulseek é uma rede de pessoas compartilhando arquivos dos próprios computadores. Uma faixa só baixa se alguém que a tem estiver online naquele momento, por isso parte da lista demora mais.

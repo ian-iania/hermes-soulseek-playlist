@@ -4,6 +4,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
+import edicoes
 import retry_policy
 
 # status técnico -> (grupo, rótulo)
@@ -28,6 +29,18 @@ ACTIVE_GROUPS = {'procurando', 'na_fila', 'fila_parada', 'baixando'}
 # Segmentos da barra de progresso (partes do todo), na ordem de leitura.
 SEGMENTS = (('pronta', 'Prontas'), ('andamento', 'Em andamento'), ('aguardando_rebusca', 'Aguardando nova busca'),
             ('revisao', 'Revisar'), ('nao_encontrada', 'Não encontradas'), ('pulada', 'Puladas'))
+
+
+_REVIEW_LABEL = {'sem_artista': 'Revisar: sem artista', 'video_longo': 'Revisar: vídeo longo (set?)',
+                 'sem_duracao': 'Revisar: sem duração', 'versao_mixada': 'Revisar versão'}
+
+
+def track_record(track, progress):
+    """Registro da faixa no progresso; antes da primeira rodada, o que o runner vai decidir."""
+    record = progress.get(str(track['position']))
+    if record is None and track.get('version_requires_review'):
+        return {'status': 'needs_review'}  # aparece em "Revisar" já na importação
+    return record or {}
 
 
 def classify(record):
@@ -61,9 +74,14 @@ def playlist_state(root, now, worker=None):
     progress = (_read(root / 'progresso.json', {}) or {}).get('tracks') or {}
     tracks, groups, requeued = [], Counter(), 0
     next_retry = None
+    pending = edicoes.pending_positions(root)
     for track in catalog.get('tracks', []):
-        record = progress.get(str(track['position'])) or {}
+        if track.get('excluded'):
+            continue  # excluída pelo usuário: some do painel e das contagens
+        record = track_record(track, progress)
         group, label = classify(record)
+        if group == 'revisao' and track.get('review_reason') in _REVIEW_LABEL:
+            label = _REVIEW_LABEL[track['review_reason']]
         retries = int(record.get('retry_count') or 0)
         if retries and group in ACTIVE_GROUPS:
             requeued += 1
@@ -78,6 +96,13 @@ def playlist_state(root, now, worker=None):
             'status': record.get('status', 'pending'), 'tentativas_rebusca': retries,
             'proxima_busca': retry_at, 'formato': candidate.get('format'),
             'bytes': record.get('bytes_transferred') or 0, 'tamanho': candidate.get('size'),
+            'fonte': track.get('source') or catalog.get('source') or 'spotify',
+            'link': track.get('youtube_url') or track.get('spotify_url'),
+            'titulo_video': track.get('youtube_title'), 'canal': track.get('youtube_channel'),
+            'leitura': track.get('title_reading'), 'editada': bool(track.get('edited_by_user')),
+            'leitura_invertida': candidate.get('reading') == 'alternate',
+            'pendente': track['position'] in pending,
+            'pode_editar': edicoes.edit_blocker(track, record) is None, 'pode_excluir': True,
             'arquivo': Path(record['final_path']).name if record.get('final_path') else None,
             'pode_rebuscar': group in ('aguardando_rebusca', 'nao_encontrada') or
                              (group in ('na_fila', 'fila_parada') and not record.get('bytes_transferred')
@@ -97,6 +122,9 @@ def playlist_state(root, now, worker=None):
     }
     return {
         'pasta': root.name, 'nome': catalog.get('playlist_name') or root.name,
+        'fonte': catalog.get('source') or 'spotify',
+        'indisponiveis': int(catalog.get('hidden_unavailable_count') or 0),
+        'excluidas': sum(bool(t.get('excluded')) for t in catalog.get('tracks', [])),
         'destino': criteria.get('output_dir') or str(root / 'Prontas para Rekordbox'),
         'cortada': bool(catalog.get('truncated_by_embed_limit')),
         'total_publico': catalog.get('expected_count_from_public_playlist'),
@@ -121,4 +149,9 @@ def has_work(root):
     if not progress_path.exists():
         return True
     records = (_read(progress_path, {}) or {}).get('tracks') or {}
-    return any(classify(record)[0] in ACTIVE_GROUPS for record in records.values())
+    if any(classify(record)[0] in ACTIVE_GROUPS for record in records.values()):
+        return True
+    # Faixa do catálogo ainda sem registro (ex.: progresso criado só por uma exclusão).
+    catalog = _read(Path(root) / 'playlist.json', {}) or {}
+    return any(str(t.get('position')) not in records and not t.get('excluded')
+               and not t.get('version_requires_review') for t in catalog.get('tracks') or [])

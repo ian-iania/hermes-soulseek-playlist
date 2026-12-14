@@ -1,6 +1,6 @@
 # Soulseek Playlist
 
-Cole o link de uma playlist do Spotify e escolha uma pasta: o app procura cada música na rede Soulseek, confere a qualidade e salva WAV ou MP3 320 prontos para usar no Rekordbox. Um painel no navegador mostra o que já baixou, o que está na fila e o que será procurado de novo.
+Cole o link de uma playlist do Spotify ou do YouTube e escolha uma pasta: o app procura cada música na rede Soulseek, confere a qualidade e salva WAV ou MP3 320 prontos para usar no Rekordbox. Um painel no navegador mostra o que já baixou, o que está na fila e o que será procurado de novo.
 
 > O Soulseek é uma rede de compartilhamento entre pessoas. Baixar apenas o que você tem direito de usar é responsabilidade de quem usa o app.
 
@@ -25,7 +25,7 @@ No fim, o painel abre no navegador. Para atualizar no futuro, cole a mesma linha
 
 ```mermaid
 flowchart LR
-    S["Sua playlist<br/>no Spotify"] -->|"1. lê a lista"| A["Soulseek Playlist<br/>no seu Mac"]
+    S["Sua playlist<br/>no Spotify ou YouTube"] -->|"1. lê a lista"| A["Soulseek Playlist<br/>no seu Mac"]
     A -->|"2. procura cada música"| R["Rede Soulseek<br/>computadores de outras pessoas"]
     R -->|"3. envia o arquivo"| A
     A -->|"4. confere e salva"| P["Sua pasta de músicas<br/>WAV ou MP3 320"]
@@ -113,8 +113,9 @@ Cada arquivo baixado é conferido pela sua "impressão digital" (SHA-256); se n�
 ## No dia a dia
 
 1. Abra o app **Soulseek Playlist**: **Command + espaço**, digite `Soulseek Playlist` e aperte **Enter**.
-2. Clique em **+ Nova playlist**, cole o link da playlist do Spotify (no Spotify: **⋯** → **Compartilhar** → **Copiar link**) e clique em **Escolher…** para escolher ou criar a pasta das músicas.
+2. Clique em **+ Nova playlist**, cole o link da playlist do Spotify (no Spotify: **⋯** → **Compartilhar** → **Copiar link**) ou do YouTube (na playlist: **Compartilhar** → **Copiar**) e clique em **Escolher…** para escolher ou criar a pasta das músicas. O painel mostra de qual serviço é o link.
 3. Clique em **Importar**, confira a lista e clique em **Iniciar downloads**.
+4. Em qualquer faixa ainda não pronta, **Editar** corrige artista e título (a faixa volta para a fila e é buscada com o novo nome) e **Excluir** tira a faixa da lista. Para excluir, digite a palavra `excluir` e aperte **Enter**; arquivos já prontos no disco não são apagados.
 
 | No painel | Significa |
 | --- | --- |
@@ -124,7 +125,7 @@ Cada arquivo baixado é conferido pela sua "impressão digital" (SHA-256); se n�
 | Aguardando nova busca | Não deu certo agora; o app tenta de novo sozinho |
 | Voltaram à fila | Falharam antes e estão sendo tentadas de novo |
 | Não encontradas | Ninguém tinha a música nos 7 dias de tentativas |
-| Revisar versão | O título é ambíguo (por exemplo, "Mixed"): decida se quer essa faixa |
+| Revisar | O app não buscou a faixa: título ambíguo ("Mixed") ou, no YouTube, sem artista, vídeo longo demais (provável set) ou vídeo que não é música. Edite ou exclua |
 
 O nome e a senha ficam salvos no Mac depois da primeira conexão. Se a conexão cair (por exemplo, quando o Mac dorme), o painel reconecta sozinho assim que houver música para buscar. O botão **Conta Soulseek**, no topo do painel, troca a conta. **Use a conta só neste app:** o Soulseek aceita uma conexão por conta, e abrir a mesma conta no SoulseekQt, no Nicotine+ ou em outro computador derruba este app. Se aparecer "desconectada" depois de já ter funcionado, feche o outro programa e clique em **Reconectar**; se nunca conectou, o nome escolhido provavelmente já era de outra pessoa.
 
@@ -133,6 +134,8 @@ O nome e a senha ficam salvos no Mac depois da primeira conexão. Se a conexão 
 **É seguro colar uma linha no Terminal?** A linha baixa o código público deste repositório e roda o instalador; é o mesmo jeito que o próprio Homebrew usa. O código está aberto para quem quiser ler, e os programas baixados são conferidos pela assinatura.
 
 **Por que não um arquivo .zip?** No macOS 15 ou mais novo, um arquivo baixado pelo navegador precisa ser liberado em Ajustes do Sistema → Privacidade e Segurança antes de abrir. A linha no Terminal evita esses passos e serve também para atualizar.
+
+**Como funciona com o YouTube?** Do YouTube o app só lê a lista: o título de cada vídeo vira artista e título ("Artista - Título [CAT001]" vira "Artista" e "Título"), e a música é procurada no Soulseek, como as do Spotify. Canais oficiais ("Artista - Topic") entram direto; títulos que não seguem o padrão "Artista - Título" vão para **Revisar**. A playlist pode ser pública ou não listada. Vídeos indisponíveis no Brasil (removidos ou bloqueados) ficam de fora, e o painel avisa quantos. Como a duração de um vídeo comum pode diferir alguns segundos da faixa (vinil, introdução), o app aceita até 15 s de diferença nesses vídeos (6 s no Spotify e nos canais oficiais). Se o arquivo achado estiver como "Título - Artista", o app também reconhece.
 
 **Precisa de Spotify Premium?** Não. A playlist só precisa ser **pública**, ao menos durante a importação: o app lê a lista sem login e não enxerga playlists privadas. Depois de importada, ela pode voltar a privada. O Spotify entrega no máximo as 100 primeiras músicas; o painel avisa quando a lista é maior.
 
@@ -161,9 +164,10 @@ O nome e a senha ficam salvos no Mac depois da primeira conexão. Se a conexão 
 
 ```mermaid
 flowchart TD
-    U[Usuário] -->|link do Spotify, pasta, botões| P[Painel<br/>127.0.0.1:5031]
+    U[Usuário] -->|link do Spotify ou YouTube, pasta, botões| P[Painel<br/>127.0.0.1:5031]
     U -.->|opcional, por conversa| H[Hermes Agent]
-    P --> I[spotify_import<br/>página pública do Spotify]
+    P --> I[playlist_import<br/>spotify_import / youtube_import<br/>páginas públicas]
+    P --> E[edicoes<br/>editar / excluir faixa]
     P --> W[Worker<br/>runner + retry_policy]
     H -.-> W
     W -->|API REST 127.0.0.1:5030| S[slskd]
@@ -201,7 +205,7 @@ Versões fixadas: Python 3.12.16 ([python-build-standalone](https://github.com/a
 | --- | --- |
 | `instalar-web.sh` | Instalação em uma linha: baixa o código e chama o `instalar.sh` |
 | `instalar.sh` | Instalador para macOS Apple Silicon |
-| `app/` | Runner, matching, importador do Spotify, re-busca, conta Soulseek e estado do painel, com testes |
+| `app/` | Runner, matching, importadores do Spotify e do YouTube, edição/exclusão de faixas, re-busca, conta Soulseek e estado do painel, com testes |
 | `tools/painel.py`, `tools/painel/` | Servidor local, worker e página do painel |
 | `tools/run_playlist_monitor.py` | Lote longo pela linha de comando, sem painel |
 | `templates/` | Modelos de `criterios_busca.json` e `playlist.json` |
@@ -211,8 +215,8 @@ Versões fixadas: Python 3.12.16 ([python-build-standalone](https://github.com/a
 ### Testes
 
 ```bash
-(cd app && python3 -m unittest -q)                                          # 105 testes
-(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 16 testes
+(cd app && python3 -m unittest -q)                                          # 144 testes
+(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 26 testes
 ```
 
 Quatro testes usam o ffmpeg real (`SOULSEEK_FFMPEG`, a cópia em `~/.local/opt/soulseek-playlist`, o Homebrew ou o PATH). Os demais rodam sem rede e sem ffmpeg.
@@ -220,6 +224,8 @@ Quatro testes usam o ffmpeg real (`SOULSEEK_FFMPEG`, a cópia em `~/.local/opt/s
 ### Limitações conhecidas
 
 - Só macOS com Apple Silicon.
+- O YouTube também é lido pela página pública (os 100 primeiros vídeos). O título do vídeo é texto livre: a separação em artista e título é conservadora, e o que não se encaixa fica em "Revisar". Se o YouTube mudar a página, a importação para com um aviso em vez de importar pela metade.
+- Playlists criadas antes de uma atualização continuam com a cópia do código que receberam (`<playlist>/app`); editar e excluir funcionam nelas, mas a leitura do YouTube e a tolerância de duração só valem para playlists novas.
 - O Spotify entrega no máximo as 100 primeiras faixas de uma playlist pública. A lista vem da página pública, não da API oficial (que, desde 2026, só devolve faixas de playlists do próprio usuário); se o Spotify mudar a página, a importação pode parar até o código ser ajustado.
 - Títulos com versão ("2009 Remaster", "Extended Mix") exigem arquivo com a mesma versão: evita a versão errada, mas aumenta as não encontradas.
 - O `progresso.json` grava caminhos absolutos: uma playlist em andamento não muda de máquina sem ajuste.

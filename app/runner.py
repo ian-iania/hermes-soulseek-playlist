@@ -59,6 +59,48 @@ def build_search_queries(track):
     return queries
 
 
+EDIT_REQUEST_FILE = 'EDICOES.json'   # pedido de edição/exclusão do painel (ver edicoes.py)
+
+
+def track_identity(track):
+    """Campo e valor que identificam a faixa no progresso.json.
+
+    Spotify continua com ``spotify_id`` (progresso antigo intacto); outras fontes
+    (YouTube) usam ``source_id``."""
+    if track.get('spotify_id'):
+        return 'spotify_id', track['spotify_id']
+    return 'source_id', track.get('source_id')
+
+
+def record_identity(record):
+    return record.get('spotify_id') or record.get('source_id')
+
+
+def external_id(track):
+    """Identificador mostrado no slskd para o download."""
+    field, value = track_identity(track)
+    if field == 'spotify_id':
+        return 'spotify:track:' + value
+    source = track.get('source') or 'externo'
+    return f'{source}:video:{value}' if source == 'youtube' else f'{source}:{value}'
+
+
+def duration_tolerance_seconds(track):
+    from matching import duration_tolerance_ms
+    return duration_tolerance_ms(track) / 1000
+
+
+def reading_track(track, candidate):
+    """A faixa como o arquivo escolhido a leu (artista/título trocados quando o
+    matching casou pela leitura alternativa de um título de vídeo)."""
+    if (candidate or {}).get('reading') == 'alternate':
+        from matching import alternate_track
+        flipped = alternate_track(track)
+        if flipped is not None:
+            return flipped
+    return track
+
+
 @contextmanager
 def single_instance(root):
     root = Path(root)
@@ -178,7 +220,7 @@ class ApiClient:
             'id': batch_id, 'searchId': search_id, 'username': candidate['username'],
             'files': [{'filename': candidate['filename'], 'size': candidate['size']}],
             'options': {'destination': f"{self.playlist_folder}/{track['position']:03d}",
-                        'externalId': 'spotify:track:' + track['spotify_id']}}
+                        'externalId': external_id(track)}}
         self.request('POST', 'transfers/downloads/batches', payload)
         return self.batch(batch_id)
 
@@ -324,7 +366,7 @@ class AudioValidator:
         stream = streams[0]
         codec = stream.get('codec_name', '')
         duration = float(stream.get('duration') or data.get('format', {}).get('duration') or 0)
-        if not duration or abs(duration - track['duration_ms'] / 1000) > 6:
+        if not duration or abs(duration - track['duration_ms'] / 1000) > duration_tolerance_seconds(track):
             raise ValueError('Duração não corresponde à versão exata')
         rate = int(stream.get('sample_rate') or 0)
         bits = int(stream.get('bits_per_raw_sample') or stream.get('bits_per_sample') or 0)
@@ -410,8 +452,13 @@ class Runner:
             selected = [track for track in self.tracks if int(track['position']) in requested]
         if limit is not None:
             selected = selected[:limit]
-        records = {str(t['position']): {'position': t['position'], 'spotify_id': t['spotify_id'],
-                   'status': 'needs_review' if t.get('version_requires_review') else 'dry_run'} for t in self.tracks}
+        records = {}
+        for t in self.tracks:
+            field, value = track_identity(t)
+            records[str(t['position'])] = {
+                'position': t['position'], field: value,
+                'status': ('skipped_by_user' if t.get('excluded') else
+                           'needs_review' if t.get('version_requires_review') else 'dry_run')}
         if not download:
             selected_positions = {int(track['position']) for track in selected}
             for track in self.tracks:
@@ -428,7 +475,7 @@ class Runner:
         if saved_path.exists():
             saved = json.loads(saved_path.read_text(encoding='utf-8'))
             for key, record in saved['tracks'].items():
-                if key not in records or record['spotify_id'] != records[key]['spotify_id']:
+                if key not in records or record_identity(record) != record_identity(records[key]):
                     raise ValueError('Playlist mudou; progresso não corresponde')
                 records[key] = record
         seed_path = self.root / 'primeiro_download.json'
@@ -452,6 +499,12 @@ class Runner:
             if self.stop_requested():
                 break
             record = records[str(track['position'])]
+            if track.get('excluded'):  # excluída pelo usuário no painel
+                record['skip_download'] = True
+                record['removed_by_user'] = True
+                if record['status'] != 'completed_verified':
+                    record['status'] = 'skipped_by_user'
+                continue
             if record.get('exists_in_other_library'):
                 record['skip_download'] = True
                 if record['status'] != 'completed_verified':
@@ -519,7 +572,8 @@ class Runner:
         return bool(check) and check() is False
 
     def stop_requested(self):
-        return self.stopped or (self.root / 'PARAR').exists()
+        # Um pedido de edição/exclusão encerra a rodada para ser aplicado logo (com a trava).
+        return self.stopped or (self.root / 'PARAR').exists() or (self.root / EDIT_REQUEST_FILE).exists()
 
     @staticmethod
     def active(record):
@@ -582,7 +636,7 @@ class Runner:
         snapshot['updated_at'] = self.clock()
         atomic_json(self.root / 'progresso.json', snapshot)
         buffer = io.StringIO(newline='')
-        fields = ['position', 'spotify_id', 'status', 'download_verified', 'converted', 'final_path',
+        fields = ['position', 'spotify_id'] + (['source_id'] if any('source_id' in r for r in self.records.values()) else []) + ['status', 'download_verified', 'converted', 'final_path',
                   'exists_in_other_library', 'skip_download', 'external_library_source', 'external_library_rows']
         writer = csv.DictWriter(buffer, fields, extrasaction='ignore')
         writer.writeheader()
@@ -719,7 +773,7 @@ class Runner:
         source = self.source_path(track, candidate)
         profile = self.criteria['delivery']['portable_copy_profile']
         try:
-            result = self.validator.deliver(source, candidate, track, self.output_dir,
+            result = self.validator.deliver(source, candidate, reading_track(track, candidate), self.output_dir,
                                             profile, existing=record if record.get('final_path') else None)
         except Exception as exc:
             self.fail_candidate(record, 'validation_failed', type(exc).__name__)

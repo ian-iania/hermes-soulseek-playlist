@@ -11,10 +11,12 @@ import datetime
 import html
 import json
 import re
-import shutil
 from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
+
+import playlist_import
+from playlist_import import safe_folder_name  # noqa: F401  (usado pelos testes e por quem importa daqui)
 
 EMBED_URL = 'https://open.spotify.com/embed/playlist/{id}'
 PAGE_URL = 'https://open.spotify.com/playlist/{id}'
@@ -29,7 +31,7 @@ NOT_FOUND = ('Playlist não encontrada: o Spotify só mostra a lista se ela for 
              'privada depois da importação). Se já for pública, confira o link.')
 
 
-class SpotifyImportError(ValueError):
+class SpotifyImportError(playlist_import.ImportacaoError):
     """Erro que pode ser mostrado ao usuário como está."""
 
 
@@ -138,7 +140,7 @@ def build_catalog(entity, playlist_id, song_count, source_url, now):
         raise SpotifyImportError('A playlist não tem faixas que possam ser buscadas.')
     truncated = song_count is not None and song_count > len(entity['trackList'])
     return {
-        'schema_version': 1, 'playlist_id': playlist_id,
+        'schema_version': 1, 'source': 'spotify', 'playlist_id': playlist_id,
         'playlist_name': html.unescape(entity.get('name') or playlist_id),
         'owner_display': html.unescape(entity.get('subtitle') or ''),
         'source_url': source_url, 'extraction_url': EMBED_URL.format(id=playlist_id),
@@ -148,61 +150,23 @@ def build_catalog(entity, playlist_id, song_count, source_url, now):
     }
 
 
-def safe_folder_name(name, fallback):
-    value = re.sub(r'[\x00-\x1f/\\:]+', ' ', str(name or '')).strip().strip('.')
-    value = re.sub(r'\s+', ' ', value)[:80].strip()
-    return value or fallback
-
-
 def create_project(base, link, destination, opener=None, now=None, app_source=None, template=None):
     """Cria <base>/<nome>/ e devolve um resumo. Downloads começam desligados."""
-    base = Path(base).expanduser().resolve()
-    destination = Path(destination).expanduser()
-    if not destination.is_absolute():
-        raise SpotifyImportError('Escolha uma pasta de destino (caminho completo).')
+    try:
+        playlist_import.check_destination(destination)
+    except playlist_import.ImportacaoError as exc:
+        raise SpotifyImportError(str(exc)) from None
     playlist_id = parse_playlist_id(link)
     embed_page = fetch_text(EMBED_URL.format(id=playlist_id), opener)
     entity = parse_embed(embed_page)
     song_count = fetch_song_count(playlist_id, opener)
     now = now or datetime.datetime.now().astimezone().isoformat(timespec='seconds')
     catalog = build_catalog(entity, playlist_id, song_count, str(link).strip(), now)
-    name = safe_folder_name(catalog['playlist_name'], playlist_id)
-    root = base / name
-    if root.exists():
-        raise SpotifyImportError(f'Já existe uma playlist chamada "{name}" nesta pasta.')
-    app_source = Path(app_source) if app_source else Path(__file__).resolve().parent
-    template = Path(template) if template else _find_template(base)
-    criteria = json.loads(template.read_text(encoding='utf-8'))
-    output_dir = destination / name
-    criteria.update(playlist_id=playlist_id, playlist_name=catalog['playlist_name'],
-                    status='imported_downloads_disabled', output_dir=str(output_dir),
-                    automatic_download_enabled=False, user_authorized_downloads=False)
-    root.mkdir(parents=True)
     try:
-        (root / 'originais').mkdir()
-        (root / 'originais' / 'spotify_embed.json').write_text(
-            json.dumps(entity, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-        (root / 'playlist.json').write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-        (root / 'criterios_busca.json').write_text(json.dumps(criteria, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-        shutil.copytree(app_source, root / 'app',
-                        ignore=shutil.ignore_patterns('__pycache__', '*.pyc', 'test_*.py'))
-        output_dir.mkdir(parents=True, exist_ok=True)
-    except Exception:
-        shutil.rmtree(root, ignore_errors=True)
-        raise
-    return {'pasta': name, 'caminho': str(root), 'nome': catalog['playlist_name'],
-            'faixas': catalog['extracted_count'], 'total_publico': song_count,
-            'cortada': catalog['truncated_by_embed_limit'],
-            'revisao': sum(t['version_requires_review'] for t in catalog['tracks']),
-            'destino': str(output_dir)}
-
-
-def _find_template(base):
-    for candidate in (base / 'tools' / 'templates' / 'criterios_busca.json',
-                      Path(__file__).resolve().parent.parent / 'templates' / 'criterios_busca.json'):
-        if candidate.is_file():
-            return candidate
-    raise SpotifyImportError('Modelo criterios_busca.json não encontrado.')
+        return playlist_import.write_project(base, catalog, {'spotify_embed.json': entity}, destination,
+                                             app_source=app_source, template=template)
+    except playlist_import.ImportacaoError as exc:
+        raise SpotifyImportError(str(exc)) from None
 
 
 def main(argv=None):

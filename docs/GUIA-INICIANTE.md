@@ -57,9 +57,9 @@ Nome de usuário Soulseek (Enter para pular):
 ## Passo 5 — Baixar a primeira playlist
 
 1. No painel, clique em **+ Nova playlist**.
-2. Cole o link da playlist do Spotify (no Spotify: **⋯** → **Compartilhar** → **Copiar link**). A playlist precisa estar **pública**: o app não enxerga playlists privadas.
+2. Cole o link da playlist do Spotify (no Spotify: **⋯** → **Compartilhar** → **Copiar link**) ou do YouTube (na playlist: **Compartilhar** → **Copiar**). A playlist não pode ser **privada**: no Spotify, pública; no YouTube, pública ou não listada.
 3. Clique em **Escolher…** e escolha a pasta onde as músicas prontas vão ficar. Para criar uma pasta nova, use o botão **Nova Pasta** da janela.
-4. Clique em **Importar**, confira a lista e clique em **Iniciar downloads**.
+4. Clique em **Importar**, confira a lista e clique em **Iniciar downloads**. Faixas em **Revisar** (comum no YouTube, quando o título do vídeo não diz quem é o artista) não são buscadas: use **Editar** para corrigir artista e título, ou **Excluir** (digite `excluir` e aperte **Enter**) para tirar o que não é música.
 
 O topo do painel deve dizer **"Soulseek conectado"**. Se disser "desconectada", veja a tabela de problemas abaixo.
 

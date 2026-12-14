@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Painel local do Soulseek-Playlist (http://127.0.0.1:5031).
 
-Mostra o progresso de cada playlist, importa playlists pelo link do Spotify,
-abre o seletor de pasta do macOS e mantém um worker que roda o runner e as
-re-buscas. Só escuta em 127.0.0.1 e só aceita o próprio endereço como Host.
+Mostra o progresso de cada playlist, importa playlists pelo link do Spotify ou
+do YouTube, edita e exclui faixas, abre o seletor de pasta do macOS e mantém um
+worker que roda o runner e as re-buscas. Só escuta em 127.0.0.1 e só aceita o
+próprio endereço como Host.
 """
 
 import argparse
@@ -23,18 +24,24 @@ for candidate in (HERE / 'canonical-app', HERE.parent / 'app'):
         sys.path.insert(0, str(candidate))
         break
 
+import edicoes  # noqa: E402
 import painel_estado  # noqa: E402
+import playlist_import  # noqa: E402
 import reconexao  # noqa: E402
 import retry_policy  # noqa: E402
 import slskd_conta  # noqa: E402
 import runner  # noqa: E402
-import spotify_import  # noqa: E402
 
 PORT = 5031
 MIN_GAP_SECONDS = 30          # intervalo mínimo entre duas execuções da mesma playlist
 SLSKD_CHECK_SECONDS = 20
 MAX_BODY = 64 * 1024
 INDEX = HERE / 'painel' / 'index.html'
+# Ícones das fontes: opcionais. Quem quiser os ícones oficiais coloca os arquivos
+# (baixados das páginas de marca do Spotify e do YouTube) em painel/fontes/.
+FONTES = HERE / 'painel' / 'fontes'
+FONTE_ARQUIVOS = {f'{name}.{ext}': mime for name in ('spotify', 'youtube')
+                  for ext, mime in (('svg', 'image/svg+xml'), ('png', 'image/png'))}
 
 
 def now():
@@ -115,6 +122,12 @@ class Worker(threading.Thread):
         for root in playlists(self.base):
             if self.stopping.is_set():
                 return
+            try:  # edições/exclusões pedidas no painel, em qualquer playlist
+                applied = edicoes.apply(root, api=self.api() if slskd['online'] else None)
+                if applied['aplicados'] or applied['recusados']:
+                    log(f'{root.name}: edições aplicadas {applied["aplicados"]}, recusadas {applied["recusados"]}')
+            except RuntimeError:
+                pass  # runner ativo: ele encerra a rodada ao ver o pedido
             if not is_active(root):
                 continue
             try:
@@ -200,7 +213,7 @@ def choose_folder(initial=None, run=subprocess.run):
 class Painel:
     def __init__(self, base, worker, port=PORT, chooser=choose_folder, opener=None, importer=None, conta=None):
         self.base, self.worker, self.port = Path(base).expanduser(), worker, port
-        self.chooser, self.importer = chooser, importer or spotify_import.create_project
+        self.chooser, self.importer = chooser, importer or playlist_import.create_project
         self.conta = conta or slskd_conta
         self.opener = opener or (lambda path: subprocess.run(['open', str(path)], check=False))
 
@@ -221,7 +234,11 @@ class Painel:
         slskd = dict(self.worker.refresh_slskd() if self.worker else {'online': False, 'logado': False})
         slskd['usuario'] = self.conta.current_username()
         slskd['reconexao'] = self.worker.reconexao.resumo(now()) if self.worker else None
-        return {'base': str(self.base), 'slskd': slskd, 'playlists': summaries, 'agora': now(),
+        icones = {}
+        for name in sorted(FONTE_ARQUIVOS):
+            if (FONTES / name).is_file():
+                icones.setdefault(name.rsplit('.', 1)[0], name)
+        return {'base': str(self.base), 'slskd': slskd, 'playlists': summaries, 'agora': now(), 'icones_fonte': icones,
                 'worker': {'atual': current, 'ultimo_ciclo': self.worker.last_cycle if self.worker else None,
                            'ultimo_erro': self.worker.last_error if self.worker else None}}
 
@@ -274,6 +291,8 @@ class Painel:
                                              all(isinstance(p, int) and p > 0 for p in positions)):
                 raise ValueError('posicoes deve ser "todas" ou uma lista de números')
             retry_policy.request(root, positions)
+        elif path in ('/api/editar', '/api/excluir'):
+            return self.editar_ou_excluir(root, path, body)
         elif path == '/api/abrir':
             target = Path(painel_estado.playlist_state(root, now())['destino']) if body.get('alvo') == 'destino' else root
             if not target.is_dir():
@@ -284,6 +303,35 @@ class Painel:
         if self.worker:
             self.worker.wake.set()
         return {'ok': True}
+
+
+    def editar_ou_excluir(self, root, path, body):
+        position = body.get('posicao')
+        if not isinstance(position, int) or isinstance(position, bool) or position < 1:
+            raise ValueError('posicao inválida')
+        if path == '/api/excluir':
+            # Conferido aqui também, não só na tela: nada é excluído sem a palavra.
+            if not edicoes.confirmed(body.get('confirmacao')):
+                raise ValueError(f'Para excluir, digite a palavra "{edicoes.CONFIRM_WORD}".')
+            op = {'op': 'excluir', 'position': position}
+        else:
+            names, title = edicoes.clean_input(body.get('artistas'), body.get('titulo'))
+            op = {'op': 'editar', 'position': position, 'artists': names, 'title': title}
+        edicoes.check(root, op)
+        edicoes.request(root, op)
+        try:
+            result = edicoes.apply(root, api=self.worker.api() if self.worker else None)
+        except RuntimeError:
+            if self.worker:
+                self.worker.wake.set()
+            return {'ok': True, 'aplicado': False,
+                    'mensagem': 'Esta playlist está numa rodada de downloads agora; a alteração entra assim que a rodada terminar.'}
+        for refused in result['recusados']:
+            if refused.get('position') == position:
+                raise ValueError(refused['motivo'])
+        if self.worker:
+            self.worker.wake.set()
+        return {'ok': True, 'aplicado': True}
 
 
 def make_handler(painel):
@@ -324,6 +372,11 @@ def make_handler(painel):
                     self.send(200, INDEX.read_bytes(), 'text/html; charset=utf-8')
                 elif url.path == '/api/estado':
                     self.send(200, painel.estado())
+                elif url.path.startswith('/fontes/') and url.path[len('/fontes/'):] in FONTE_ARQUIVOS:
+                    name = url.path[len('/fontes/'):]
+                    if not (FONTES / name).is_file():
+                        raise LookupError('Ícone não instalado')
+                    self.send(200, (FONTES / name).read_bytes(), FONTE_ARQUIVOS[name])
                 elif url.path == '/api/playlist':
                     self.send(200, painel.playlist(parse_qs(url.query).get('pasta', [''])[0]))
                 else:
@@ -349,7 +402,7 @@ def make_handler(painel):
                 if not isinstance(body, dict):
                     raise ValueError('JSON inválido')
                 self.send(200, painel.action(urlparse(self.path).path, body))
-            except spotify_import.SpotifyImportError as exc:
+            except playlist_import.ImportacaoError as exc:
                 self.send(400, {'erro': str(exc)})
             except LookupError as exc:
                 self.send(404, {'erro': str(exc)})

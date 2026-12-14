@@ -17,7 +17,8 @@ Você opera um app que baixa as faixas de playlists do Spotify pela rede Soulsee
 | --- | --- |
 | `.venv/bin/python` | Python do app; abaixo chamado de `$PY` |
 | `tools/canonical-app/` | Código de referência: `runner.py`, `matching.py`, `refazer_buscas.py`, `external_library.py` |
-| `tools/canonical-app/spotify_import.py` | Cria uma playlist a partir do link público do Spotify |
+| `tools/canonical-app/spotify_import.py`, `youtube_import.py` | Criam uma playlist a partir do link público do Spotify ou do YouTube (`playlist_import.py` escolhe pela forma do link) |
+| `tools/canonical-app/edicoes.py` | Editar artista/título e excluir faixas (pedidos em `EDICOES.json`, aplicados com o lock da playlist) |
 | `tools/canonical-app/retry_policy.py` | Re-busca automática e pedidos de "rebuscar agora" |
 | `tools/painel.py` | Painel em http://127.0.0.1:5031 com o worker que roda os downloads |
 | `tools/run_playlist_monitor.py` | Roda um lote longo pela linha de comando e mostra um resumo a cada 15 min |
@@ -26,7 +27,7 @@ Você opera um app que baixa as faixas de playlists do Spotify pela rede Soulsee
 | `Incompletos/` | Transferências em andamento do slskd |
 | `<Playlist>/` | Uma pasta por playlist, direto nesta base (o runner depende disso) |
 
-Dentro de `<Playlist>/`: `playlist.json` (catálogo, não muda depois de criado), `criterios_busca.json` (inclui `output_dir`, a pasta escolhida pelo usuário para as faixas prontas), `app/` (cópia do `canonical-app`), `originais/` (o que veio do Spotify), e o que o runner cria: `progresso.json`, `relatorio.csv`, `buscas/`, `metadados/`, `operations/`.
+Dentro de `<Playlist>/`: `playlist.json` (catálogo; só muda por edição ou exclusão de faixa, sempre pelo painel ou por `edicoes.py`), `criterios_busca.json` (inclui `output_dir`, a pasta escolhida pelo usuário para as faixas prontas), `app/` (cópia do `canonical-app`), `originais/` (o que veio do Spotify ou do YouTube), e o que o runner cria: `progresso.json`, `relatorio.csv`, `buscas/`, `metadados/`, `operations/`.
 
 O slskd precisa estar aberto e conectado: `open ~/Applications/slskd.app` (painel em http://127.0.0.1:5030, só local).
 
@@ -36,7 +37,10 @@ O usuário normalmente faz isso pelo painel ("+ Nova playlist"). Pela linha de c
 
 ```bash
 $PY tools/canonical-app/spotify_import.py --link "<link público do Spotify>" --destino "<pasta das faixas prontas>"
+$PY tools/canonical-app/youtube_import.py --link "<link da playlist do YouTube>" --destino "<pasta das faixas prontas>"
 ```
+
+No YouTube só a lista é lida; as músicas vêm do Soulseek. Faixas com `version_requires_review: true` (título sem "Artista - Título", vídeo > 20 min, sem duração) não são buscadas até o usuário editar ou excluir. Nunca edite `playlist.json` à mão: use o painel ou `edicoes.request` + `edicoes.apply`.
 
 O importador lê a página pública do Spotify (sem login), cria `<Playlist>/` com catálogo, critérios (travas desligadas) e `app/`, e cria a subpasta `<destino>/<Playlist>`. Limites que você deve explicar ao usuário: só playlists públicas, e o Spotify entrega no máximo as 100 primeiras faixas (o resultado traz `cortada: true` e o total real quando isso acontece).
 

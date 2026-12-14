@@ -14,11 +14,14 @@ O sistema tem quatro camadas. Só as três primeiras são necessárias para baix
 | Arquivo | Função |
 | --- | --- |
 | `runner.py` | Máquina de estados por faixa; lock de instância única; JSON gravado de forma atômica; cliente da API do slskd (`searches`, `transfers/downloads/batches`); `AudioValidator` (ffprobe, verificação de todos os frames de MP3 CBR 320, hash PCM, conversão para WAV com dither) |
-| `matching.py` | Escolha conservadora: título e versão exatos, artista principal no nome do arquivo, duração ±6 s, MP3 só 320 CBR, ordem de formatos definida por playlist |
+| `matching.py` | Escolha conservadora: título e versão exatos, artista principal no nome do arquivo, duração ±6 s (ou a tolerância da faixa: 15 s em vídeos do YouTube que não são de canal oficial), MP3 só 320 CBR, ordem de formatos definida por playlist; para títulos de vídeo, testa também a leitura com artista e título invertidos |
 | `external_library.py` | Compara faixas com a planilha de uma biblioteca existente |
 | `fresh_sources.py` | Escolhe fontes novas quando um par trava, sem baixar a qualidade |
 | `refazer_buscas.py` | Rebusca as pendências sem mexer em filas nem em downloads (uso manual, por linha de comando) |
-| `spotify_import.py` | Lê a página pública de embed do Spotify (até 100 faixas) e a página da playlist (total real), cria a pasta da playlist com as travas de download desligadas |
+| `playlist_import.py` | Parte comum da importação: escolhe a fonte pelo link e cria a pasta da playlist com as travas de download desligadas |
+| `spotify_import.py` | Lê a página pública de embed do Spotify (até 100 faixas) e a página da playlist (total real) |
+| `youtube_import.py` | Lê a página pública da playlist do YouTube (até 100 vídeos). RegEx só para achar o JSON `ytInitialData`; os vídeos são achados por varredura tolerante (id de 11 caracteres + título), qualquer que seja o nome do bloco; confere a quantidade com o "N videos" do cabeçalho e para se não bater. Separa "Artista - Título" com regras conservadoras; o resto vai para revisão |
+| `edicoes.py` | Editar (novo artista/título, faixa volta para a busca, buscas antigas arquivadas) e excluir (faixa marcada como excluída, posições mantidas) a partir de pedidos em `EDICOES.json`, aplicados com o lock da playlist |
 | `retry_policy.py` | Agenda a re-busca (30 min, 1 h, 2 h, 4 h, depois 6 h, por 7 dias), cancela filas remotas paradas há 6 h e atende pedidos de "rebuscar agora"; mexe no estado só com o lock da playlist |
 | `painel_estado.py` | Traduz os status técnicos nos grupos e indicadores do painel |
 | `tools/painel.py` | Servidor HTTP local + worker. Uma playlist por vez; só roda o runner com a conta Soulseek conectada |
@@ -48,7 +51,9 @@ flowchart LR
 - Escuta só em `127.0.0.1` e recusa qualquer `Host` que não seja o próprio endereço (protege contra DNS rebinding).
 - Toda ação é um POST com JSON e o cabeçalho `X-Painel: 1`. Outro site aberto no navegador não consegue enviar isso sem um preflight CORS, que o servidor nunca autoriza.
 - Nomes de playlist recebidos são validados contra as pastas existentes (sem `..`, sem `/`).
-- Títulos e artistas vindos do Spotify entram na página só como texto (`textContent`), nunca como HTML; a página tem Content-Security-Policy restrita.
+- Títulos e artistas vindos do Spotify e do YouTube entram na página só como texto (`textContent`), nunca como HTML; a página tem Content-Security-Policy restrita.
+- Excluir uma faixa exige a palavra `excluir`, conferida no servidor (não só na tela).
+- Ícones das fontes são opcionais: o painel só serve `painel/fontes/spotify.svg|png` e `youtube.svg|png` se existirem; sem eles, mostra o nome do serviço.
 
 ## Escolhas de projeto
 
@@ -56,6 +61,10 @@ flowchart LR
 - **Estado seguro.** Escrita atômica (arquivo temporário + `fsync` + `os.replace`) e `flock` impedem JSON corrompido e dois runners na mesma playlist. A intenção de enfileirar é gravada antes do pedido à API, para a retomada não duplicar downloads.
 - **Recusa o desconhecido.** Extensão e bitrate anunciados não provam qualidade: o codec real é conferido depois do download, e todo frame do MP3 é verificado.
 - **Testável sem rede.** O transporte da API é injetável; os testes não falam com o slskd.
+
+## Identidade das faixas
+
+Faixas do Spotify continuam identificadas por `spotify_id` no `progresso.json` (playlists antigas intactas); as do YouTube usam `source_id` (id do vídeo). No slskd o `externalId` é `spotify:track:<id>` ou `youtube:video:<id>`. Excluir não remove a faixa do `playlist.json`: ela ganha `excluded: true` e, no progresso, `skip_download: true`, que as cópias antigas do runner também respeitam.
 
 ## Layout que o runner exige
 

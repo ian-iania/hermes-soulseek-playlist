@@ -32,6 +32,28 @@ def _title(value):
     return base
 
 
+DEFAULT_TOLERANCE_MS = 6000
+
+
+def duration_tolerance_ms(track):
+    """Diferença de duração aceita (ms). Padrão 6 s; a faixa pode pedir outra
+    (vídeos do YouTube que não são de canal oficial), limitada a 1–60 s."""
+    value = track.get('duration_tolerance_ms')
+    if type(value) not in (int, float) or not math.isfinite(value):
+        return DEFAULT_TOLERANCE_MS
+    return min(max(value, 1000), 60000)
+
+
+def alternate_track(track):
+    """A mesma faixa com artista e título trocados (leitura alternativa de um
+    título de vídeo do YouTube), ou None."""
+    alternate = track.get('alternate_reading')
+    if not isinstance(alternate, dict) or not alternate.get('title'):
+        return None
+    return dict(track, title=alternate['title'], artists=alternate.get('artists') or [],
+                artists_display=alternate.get('artists_display') or '', alternate_reading=None)
+
+
 def _filename_title(filename):
     stem = re.split(r'[\\/]', filename)[-1].rsplit('.', 1)[0]
     stem = re.sub(r'^\d{1,3}\s*[-.)]\s*', '', stem)
@@ -52,11 +74,27 @@ def candidates(track, responses):
     """
     if track.get('version_requires_review') or not _positive(track.get('duration_ms')):
         return []
+    results = _candidates(track, responses)
+    flipped = alternate_track(track)
+    if flipped is not None:
+        # Título de vídeo é "Artista - Título" por costume, não por regra: testa também a
+        # leitura invertida com as mesmas respostas; as demais exigências continuam valendo.
+        seen = {(c['username'], c['filename']) for c in results}
+        for candidate in _candidates(flipped, responses):
+            if (candidate['username'], candidate['filename']) not in seen:
+                candidate['reading'] = 'alternate'
+                results.append(candidate)
+        results.sort(key=lambda candidate: candidate['rank'])
+    return results
+
+
+def _candidates(track, responses):
     names = [_title(a['name']) for a in (track.get('artists') or []) if a.get('name')]
     if not names:
         names = [_title(a) for a in track.get('artists_display', '').split(',') if a.strip()]
     if not names:
         return []
+    tolerance = duration_tolerance_ms(track)
     formats = {'wav': 'WAV', 'flac': 'FLAC', 'aif': 'AIFF',
                'aiff': 'AIFF', 'm4a': 'ALAC', 'mp3': 'MP3'}
     priority = {'WAV': 0, 'FLAC': 1, 'AIFF': 2, 'ALAC': 3, 'MP3': 4}
@@ -88,7 +126,7 @@ def candidates(track, responses):
                 continue
             if file.get('isLocked', False):
                 continue
-            if abs(file['length'] * 1000 - track['duration_ms']) > 6000:
+            if abs(file['length'] * 1000 - track['duration_ms']) > tolerance:
                 continue
             if _filename_title(filename) not in titles:
                 continue
