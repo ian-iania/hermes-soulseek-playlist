@@ -114,7 +114,7 @@ Cada arquivo baixado é conferido pela sua "impressão digital" (SHA-256); se n�
 
 1. Abra o app **Soulseek Playlist**: **Command + espaço**, digite `Soulseek Playlist` e aperte **Enter**.
 2. Clique em **+ Nova playlist**, cole o link da playlist do Spotify (no Spotify: **⋯** → **Compartilhar** → **Copiar link**) ou do YouTube (na playlist: **Compartilhar** → **Copiar**) e clique em **Escolher…** para escolher ou criar a pasta das músicas. O painel mostra de qual serviço é o link.
-3. Clique em **Importar**, confira a lista e clique em **Iniciar downloads**.
+3. Clique em **Importar**. Aparece um aviso dizendo que **nada foi baixado ainda**: clique em **Iniciar downloads** ali mesmo para começar, ou escolha "Conferir a lista primeiro". Nesse caso a playlist fica na barra da esquerda como "falta iniciar os downloads", com o botão azul **Iniciar downloads** no alto da página dela.
 4. Quando a playlist ganhar músicas novas, abra-a no painel e clique em **Atualizar lista**: o app lê a playlist de novo e acrescenta só as faixas novas ao fim da fila, sem mexer nas que já estão prontas.
 5. Em qualquer faixa ainda não pronta, **Editar** corrige artista e título (a faixa volta para a fila e é buscada com o novo nome) e **Excluir** tira a faixa da lista. Para excluir, digite a palavra `excluir` e aperte **Enter**; arquivos já prontos no disco não são apagados.
 
@@ -233,7 +233,7 @@ Versões fixadas: Python 3.12.16 ([python-build-standalone](https://github.com/a
 
 ```bash
 (cd app && python3 -m unittest -q)                                          # 206 testes
-(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 38 testes
+(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 39 testes
 ```
 
 Quatro testes usam o ffmpeg real (`SOULSEEK_FFMPEG`, a cópia em `~/.local/opt/soulseek-playlist`, o Homebrew ou o PATH). Os demais rodam sem rede e sem ffmpeg.

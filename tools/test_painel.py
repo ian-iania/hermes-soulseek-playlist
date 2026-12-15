@@ -562,3 +562,11 @@ class AtualizarListaServerTests(ServerFixture, unittest.TestCase):
         status, result = self.call('POST', '/api/importar', {'link': 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M', 'destino': '/x'})
         self.assertEqual((status, result['ok'], result['existente']), (200, False, 'Sp'))
         self.assertEqual(self.imported, [])
+
+
+class PaginaTests(unittest.TestCase):
+    def test_import_warns_that_nothing_was_downloaded_and_points_to_the_button(self):
+        html = (Path(__file__).parent / 'painel' / 'index.html').read_text(encoding='utf-8')
+        for text in ('id="dlg-iniciar"', 'Nada foi baixado ainda', 'perguntarIniciar(r)', 'falta iniciar os downloads',
+                     'ainda não começou a baixar'):
+            self.assertIn(text, html)
