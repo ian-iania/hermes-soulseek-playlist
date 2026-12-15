@@ -224,6 +224,9 @@ class FakeConta:
     def restart(self):
         self.restarts += 1
 
+    def stop(self):
+        self.stops = getattr(self, 'stops', 0) + 1
+
 
 class WorkerFixture:
     def worker(self, base, logged=True, conta=None):
@@ -258,6 +261,34 @@ class WorkerTests(WorkerFixture, unittest.TestCase):
             self.api.logged = True
             self.cycle_at(worker, 1060)
             self.assertEqual(runs, ['A'])
+
+    def test_liberar_stops_slskd_and_blocks_automatic_reconnection(self):
+        with tempfile.TemporaryDirectory() as temp:
+            make_playlist(temp, 'A', ['pending'], authorized=True)
+            conta = FakeConta()
+            worker, runs = self.worker(temp, logged=True, conta=conta)
+            self.cycle_at(worker, 1000)
+            worker.liberar()
+            self.assertEqual((conta.stops, worker.liberado), (1, True))
+            self.assertTrue(painel.Painel(Path(temp), worker, conta=conta).estado()['slskd']['liberado'])
+            worker.api_factory = lambda: (_ for _ in ()).throw(OSError('slskd desligado'))   # slskd fora do ar
+            runs.clear()
+            for t in (1100, 1300, 2000, 5000):
+                self.cycle_at(worker, t)
+            self.assertEqual((conta.restarts, runs), (0, []))     # não reconecta nem busca enquanto liberado
+
+    def test_liberar_refused_during_a_round_and_cleared_when_slskd_returns(self):
+        with tempfile.TemporaryDirectory() as temp:
+            conta = FakeConta()
+            worker, _ = self.worker(temp, conta=conta)
+            worker.process = object()
+            with self.assertRaises(ValueError):
+                worker.liberar()
+            self.assertEqual(getattr(conta, 'stops', 0), 0)
+            worker.process = None
+            worker.liberar()
+            self.cycle_at(worker, 100)            # o FakeApi está no ar de novo: alguém religou o slskd
+            self.assertFalse(worker.liberado)
 
     def test_no_reconnect_without_work_or_without_account(self):
         for statuses, usuario in ((['completed_verified'], 'dj'), (['pending'], None)):
@@ -517,6 +548,27 @@ class WorkerEdicaoTests(WorkerFixture, unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class LiberarSoulseekServerTests(ServerFixture, unittest.TestCase):
+    def test_without_worker_is_a_clear_error(self):
+        status, r = self.call('POST', '/api/liberar-soulseek', {})
+        self.assertEqual(status, 400)
+
+    def test_calls_worker_and_reports_refusal(self):
+        class W:
+            liberado = False
+            calls = 0
+
+            def liberar(self):
+                W.calls += 1
+                if W.calls == 2:
+                    raise ValueError('Há uma rodada de downloads em andamento.')
+        self.painel.worker = W()
+        self.assertEqual(self.call('POST', '/api/liberar-soulseek', {})[0], 200)
+        status, r = self.call('POST', '/api/liberar-soulseek', {})
+        self.assertEqual(status, 400)
+        self.assertIn('rodada', r['erro'])
 
 
 class ExcluirPlaylistServerTests(ServerFixture, unittest.TestCase):

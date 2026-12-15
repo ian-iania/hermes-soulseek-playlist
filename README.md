@@ -133,7 +133,7 @@ O botão roxo **? Como usar**, no topo do painel, abre um guia ilustrado dentro 
 | Saiu da playlist | A faixa foi tirada da playlist original depois da importação; deixa de ser buscada (o arquivo já pronto continua na pasta) |
 | Revisar | O app não buscou a faixa: título ambíguo ("Mixed") ou, no YouTube, sem artista, vídeo longo demais (provável set) ou vídeo que não é música. Edite ou exclua |
 
-O nome e a senha ficam salvos no Mac depois da primeira conexão. Se a conexão cair (por exemplo, quando o Mac dorme), o painel reconecta sozinho assim que houver música para buscar. O botão **Conta Soulseek**, no topo do painel, troca a conta. **Use a conta só neste app:** o Soulseek aceita uma conexão por conta, e abrir a mesma conta no SoulseekQt, no Nicotine+ ou em outro computador derruba este app. Se aparecer "desconectada" depois de já ter funcionado, feche o outro programa e clique em **Reconectar**; se nunca conectou, o nome escolhido provavelmente já era de outra pessoa.
+O nome e a senha ficam salvos no Mac depois da primeira conexão. Se a conexão cair (por exemplo, quando o Mac dorme), o painel reconecta sozinho assim que houver música para buscar. O botão **Conta Soulseek**, no topo do painel, troca a conta. **Use a conta só neste app:** o Soulseek aceita uma conexão por conta, e abrir a mesma conta no SoulseekQt, no Nicotine+ ou em outro computador derruba este app. Para usar a mesma conta em outro programa de propósito, clique em **Liberar** ao lado de "Soulseek conectado" (desliga o slskd do app e o app não reconecta sozinho); quando terminar, feche o outro programa e clique em **Reconectar o app**. Se aparecer "desconectada" depois de já ter funcionado, feche o outro programa e clique em **Reconectar**; se nunca conectou, o nome escolhido provavelmente já era de outra pessoa.
 
 ## Perguntas rápidas
 
@@ -238,15 +238,15 @@ Versões fixadas: Python 3.12.16 ([python-build-standalone](https://github.com/a
 ### Testes
 
 ```bash
-(cd app && python3 -m unittest -q)                                          # 217 testes
-(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 46 testes
+(cd app && python3 -m unittest -q)                                          # 218 testes
+(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 50 testes
 ```
 
 Quatro testes usam o ffmpeg real (`SOULSEEK_FFMPEG`, a cópia em `~/.local/opt/soulseek-playlist`, o Homebrew ou o PATH). Os demais rodam sem rede e sem ffmpeg.
 
 ### Atualizar para uma versão nova
 
-Versão atual: **1.0.1** (veja o [CHANGELOG](CHANGELOG.md)).
+Versão atual: **1.1.0** (veja o [CHANGELOG](CHANGELOG.md)).
 
 Quem instalou pela linha única cola a **mesma linha** de novo no Terminal: ela baixa o código mais novo e troca o app (o antigo vai para `~/Music/Soulseek-Playlist/tools/.backup-<data>`); playlists, músicas, conta Soulseek e token do Discogs ficam como estão. Quem instalou pelo git roda `git pull` e `bash instalar.sh --atualizar --abrir`. Depois, o painel mostra **Atualizar para as regras novas** nas playlists antigas, que continuam com a cópia do código que receberam até o usuário pedir.
 
