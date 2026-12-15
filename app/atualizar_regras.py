@@ -8,8 +8,9 @@ quando o usuário pede:
    <playlist>/backups/regras-<data>/;
 2. troca a cópia do código pela versão instalada;
 3. leva para os critérios as regras novas do modelo (formatos sem perda +
-   MP3 320, entrega em MP3 320 com a pasta "Sem perda", buscas de reserva e
-   nomes de catálogo), sem mexer na pasta de destino nem na autorização;
+   MP3 320, entrega em MP3 320 com a pasta "Sem perda", buscas de reserva,
+   nomes de catálogo e troca de usuário quando a fila fica parada), sem
+   mexer na pasta de destino nem na autorização;
 4. pede "rebuscar" para as faixas que não foram achadas.
 
 Faixas já prontas ficam como estão (inclusive em WAV). Roda com o lock da
@@ -24,15 +25,18 @@ import time
 from pathlib import Path
 
 import retry_policy
+import runner
 from runner import atomic_json, single_instance
 
-RULE_KEYS = ('format_preference', 'allowed_formats', 'excluded_formats', 'buscas_extras', 'nomes_alternativos')
+RULE_KEYS = ('format_preference', 'allowed_formats', 'excluded_formats', 'buscas_extras', 'nomes_alternativos',
+             'trocar_fila_parada_minutos')
 
 
 def has_new_rules(criteria):
     criteria = criteria or {}
     return (criteria.get('buscas_extras') is True and criteria.get('nomes_alternativos') is True
-            and (criteria.get('delivery') or {}).get('output_format') == 'mp3_320')
+            and (criteria.get('delivery') or {}).get('output_format') == 'mp3_320'
+            and runner.queue_switch_seconds(criteria) is not None)
 
 
 def update(root, app_source, template, now=None):

@@ -67,7 +67,9 @@ Validar sem rede: `$PY "<Playlist>/app/runner.py" --root "<Playlist>"`. Esse mod
 | `transfer_failed`, `validation_failed` | Falhou com todos os candidatos tentados |
 | `exists_in_other_library`, `skipped_by_user` | Pulada de propósito |
 
-Campos de re-busca no registro: `retry_count` (vezes que voltou para a busca), `next_retry_at`, `first_failed_at`, `retry_exhausted` (desistiu após 7 dias) e `retry_history`.
+Campos de re-busca no registro: `retry_count` (vezes que voltou para a busca), `next_retry_at`, `first_failed_at`, `retry_exhausted` (desistiu após 7 dias) e `retry_history`. Troca de usuário por fila parada (regras novas): `trocas_de_usuario` e `usuarios_parados`.
+
+Palpites dos catálogos para vídeos do YouTube em "Revisar" ficam em `<Playlist>/palpites.json`. Não aplique palpites por conta própria: mostre ao operador e, se ele aceitar, use a edição normal (`edicoes.request`).
 
 ## Como reportar ao operador
 

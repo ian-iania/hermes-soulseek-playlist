@@ -68,5 +68,6 @@
     "matches_skipped": 0
   },
   "buscas_extras": true,
-  "nomes_alternativos": true
+  "nomes_alternativos": true,
+  "trocar_fila_parada_minutos": 30
 }

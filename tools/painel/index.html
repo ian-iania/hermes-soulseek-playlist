@@ -90,6 +90,8 @@ button.perigo { color: var(--critical); }
 button.perigo.primary { background: var(--critical); border-color: var(--critical); color: #fff; }
 .original { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; margin-top: 8px; }
 .original .rot { color: var(--muted); }
+.palpite { margin-top: 4px; font-size: 12px; padding: 4px 8px; border: 1px dashed var(--accent); border-radius: 8px; display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.palpite .rot { color: var(--muted); }
 #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: min(640px, 92vw); z-index: 10;
   padding: 10px 16px; border-radius: 10px; background: var(--text); color: var(--surface); box-shadow: 0 6px 24px rgba(0,0,0,.25); font-size: 13.5px; }
 </style>
@@ -141,6 +143,11 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
     <input id="editar-artistas" autocomplete="off" maxlength="400" placeholder="Separe vários artistas por vírgula">
     <label for="editar-titulo">Título</label>
     <input id="editar-titulo" autocomplete="off" maxlength="200" placeholder="Ex.: Ghostrack (Black Strobe Remix)">
+    <div id="editar-duracao-bloco" hidden>
+      <label for="editar-duracao">Duração (minutos:segundos)</label>
+      <input id="editar-duracao" autocomplete="off" maxlength="8" placeholder="Ex.: 6:15" style="width:120px">
+      <div class="ajuda">Este vídeo não informa a duração. Ela é usada para conferir se o arquivo achado é a mesma faixa.</div>
+    </div>
     <div class="ajuda">Mantenha a versão no título (ex.: "(Original Mix)", "(Extended Mix)"): ela é usada para achar a versão certa.</div>
     <div id="msg-editar"></div>
     <div class="acoes" style="justify-content:space-between">
@@ -329,7 +336,9 @@ function desenharDetalhe() {
   if (d.indisponiveis) avisos.push(el('div', { class: 'aviso' }, d.indisponiveis === 1
     ? '1 vídeo da playlist está indisponível no YouTube (removido ou bloqueado aqui) e ficou de fora.'
     : `${d.indisponiveis} vídeos da playlist estão indisponíveis no YouTube (removidos ou bloqueados aqui) e ficaram de fora.`));
-  if (k.revisao) avisos.push(el('div', { class: 'aviso' }, `${k.revisao} faixa(s) em "Revisar": não serão buscadas até você editar o artista e o título, ou excluir as que não são música.`));
+  const comPalpite = d.faixas.filter(f => f.palpite).length;
+  if (k.revisao) avisos.push(el('div', { class: 'aviso' }, `${k.revisao} faixa(s) em "Revisar": não serão buscadas até você editar o artista e o título, ou excluir as que não são música.` +
+    (comPalpite ? ` Para ${comPalpite} delas os catálogos têm um palpite: confira e clique em "Usar palpite".` : '')));
   const rx = estado.slskd.reconexao;
   if (d.situacao !== 'nao_iniciada' && !estado.slskd.logado && estado.slskd.online && rx && rx.estado === 'tentando')
     avisos.push(el('div', { class: 'aviso' }, 'O Soulseek caiu (por exemplo, porque o Mac dormiu). O app está reconectando sozinho com a conta salva; não precisa fazer nada.'));
@@ -378,6 +387,7 @@ function detalheFaixa(f) {
   if (f.leitura_invertida) partes.push('achada com artista e título invertidos');
   if (f.nome_alternativo) partes.push('achada como: ' + f.nome_alternativo);
   if (f.sem_perda) partes.push('também em ' + f.sem_perda + ' (pasta Sem perda)');
+  if (f.trocas_usuario) partes.push('trocou de usuário ' + f.trocas_usuario + '× (fila parada)');
   return partes.join(' · ');
 }
 
@@ -397,7 +407,8 @@ function desenharTabela() {
         el('div', { class: 'art' }, f.artistas || '—'),
         f.fonte === 'youtube' && f.titulo_video ? el('div', { class: 'video' },
           [f.titulo_video !== f.titulo ? 'Vídeo: ' + f.titulo_video : null, f.canal ? 'canal ' + f.canal : null].filter(Boolean).join(' · ') + ' ',
-          f.link ? el('a', { href: f.link, target: '_blank', rel: 'noopener noreferrer' }, 'abrir no YouTube') : null) : null),
+          f.link ? el('a', { href: f.link, target: '_blank', rel: 'noopener noreferrer' }, 'abrir no YouTube') : null) : null,
+        f.palpite ? blocoPalpite(f) : null),
       el('td', { class: 'num' }, f.duracao || ''),
       el('td', { class: 'st' }, el('span', { class: 'status' }, dot(SEG_COLOR[seg]), el('span', { 'aria-hidden': 'true' }, icone), f.rotulo),
         f.tentativas_rebusca ? el('span', { class: 'volta', title: 'Vezes que voltou para a busca' }, '↻ ' + f.tentativas_rebusca) : null),
@@ -409,6 +420,29 @@ function desenharTabela() {
   }));
   alvo.replaceChildren(linhas.length ? el('table', {}, el('thead', {}, el('tr', {}, ...['#', 'Faixa', 'Duração', 'Status', 'Detalhe', ''].map(h => el('th', {}, h)))), tbody)
     : el('div', { class: 'vazio' }, 'Nenhuma faixa neste filtro.'));
+}
+
+function duracaoTexto(ms) {
+  const s = Math.round(ms / 1000);
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+function blocoPalpite(f) {
+  const p = f.palpite;
+  return el('div', { class: 'palpite', title: 'Sugestão dos catálogos, conferida com o título e a duração do vídeo. Nada muda até você aceitar.' },
+    el('span', {}, el('span', { class: 'rot' }, 'Palpite: '), p.artists_display + ' – ' + p.title,
+      p.duration_ms && f.sem_duracao ? ' (' + duracaoTexto(p.duration_ms) + ')' : '',
+      el('span', { class: 'rot' }, ' · ' + p.fontes.join(', '))),
+    el('button', { class: 'small primary', onclick: ev => usarPalpite(ev, f) }, 'Usar palpite'));
+}
+async function usarPalpite(ev, f) {
+  const p = f.palpite, corpo = { pasta: detalhe.pasta, posicao: f.posicao, artistas: p.artists, titulo: p.title, palpite: true };
+  if (f.sem_duracao && p.duration_ms) corpo.duracao = p.duration_ms;
+  ev.target.disabled = true;
+  try {
+    const r = await api('/api/editar', corpo);
+    aviso(r.aplicado === false ? r.mensagem : `Faixa ${f.posicao} renomeada para "${p.artists_display} – ${p.title}" e de volta para a busca.`);
+    ultimaChave = ''; await atualizar();
+  } catch (e) { alert(e.message); ev.target.disabled = false; }
 }
 
 let ultimaChave = '';
@@ -468,6 +502,8 @@ function abrirEditar(f) {
   document.getElementById('editar-pos').textContent = '#' + f.posicao;
   document.getElementById('editar-artistas').value = f.artistas || '';
   document.getElementById('editar-titulo').value = f.titulo || '';
+  document.getElementById('editar-duracao-bloco').hidden = !f.sem_duracao;
+  document.getElementById('editar-duracao').value = f.sem_duracao && f.palpite && f.palpite.duration_ms ? duracaoTexto(f.palpite.duration_ms) : '';
   const original = document.getElementById('editar-original');
   original.hidden = !f.titulo_video;
   if (f.titulo_video) original.replaceChildren(el('span', { class: 'rot' }, 'Título do vídeo no YouTube: '), f.titulo_video,
@@ -485,9 +521,13 @@ document.getElementById('form-editar').addEventListener('submit', async ev => {
   ev.preventDefault();
   const artistas = document.getElementById('editar-artistas').value.trim(), titulo = document.getElementById('editar-titulo').value.trim();
   if (!artistas || !titulo) { msgEditar.replaceChildren(el('div', { class: 'aviso erro' }, 'Informe artista e título.')); return; }
+  const duracao = faixaEditada.sem_duracao ? document.getElementById('editar-duracao').value.trim() : '';
+  if (faixaEditada.sem_duracao && !duracao) { msgEditar.replaceChildren(el('div', { class: 'aviso erro' }, 'Informe a duração (minutos:segundos).')); return; }
   const botao = document.getElementById('editar-salvar'); botao.disabled = true;
   try {
-    const r = await api('/api/editar', { pasta: detalhe.pasta, posicao: faixaEditada.posicao, artistas, titulo });
+    const corpo = { pasta: detalhe.pasta, posicao: faixaEditada.posicao, artistas, titulo };
+    if (duracao) corpo.duracao = duracao;
+    const r = await api('/api/editar', corpo);
     if (r.aplicado === false) { msgEditar.replaceChildren(el('div', { class: 'aviso' }, r.mensagem)); setTimeout(() => dlgEditar.close(), 3000); }
     else dlgEditar.close();
     await atualizar();

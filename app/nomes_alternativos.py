@@ -152,6 +152,13 @@ def deezer(artist, title, opener=None):
                    int(item.get('duration') or 0) * 1000, 'Deezer') for item in data.get('data') or []]
 
 
+def deezer_text(text, opener=None):
+    """Busca livre no Deezer (título de vídeo sem artista separado)."""
+    data = _get('https://api.deezer.com/search?' + urlencode({'q': text, 'limit': 10}), opener)
+    return [_entry([(item.get('artist') or {}).get('name', '')], item.get('title'),
+                   int(item.get('duration') or 0) * 1000, 'Deezer') for item in data.get('data') or []]
+
+
 def musicbrainz(artist, title, opener=None, sleep=time.sleep, clock=time.monotonic):
     wait = 1.1 - (clock() - _last_musicbrainz[0])
     if wait > 0:
@@ -169,9 +176,11 @@ def musicbrainz(artist, title, opener=None, sleep=time.sleep, clock=time.monoton
     return result
 
 
-def discogs(artist, title, token, opener=None, releases=3):
+def discogs(artist, title, token, opener=None, releases=3, text=None):
+    """Faixas dos lançamentos achados. Com text, busca livre (título de vídeo sem artista)."""
     headers = {'Authorization': 'Discogs token=' + token}
-    params = urlencode({'artist': artist, 'track': title, 'type': 'release', 'per_page': releases})
+    query = {'q': text} if text else {'artist': artist, 'track': title}
+    params = urlencode(dict(query, type='release', per_page=releases))
     found = _get('https://api.discogs.com/database/search?' + params, opener, headers)
     result = []
     for release in (found.get('results') or [])[:releases]:

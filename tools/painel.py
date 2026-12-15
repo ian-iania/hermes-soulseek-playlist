@@ -30,6 +30,7 @@ import atualizar_regras  # noqa: E402
 import edicoes  # noqa: E402
 import nomes_alternativos  # noqa: E402
 import painel_estado  # noqa: E402
+import palpites  # noqa: E402
 import playlist_import  # noqa: E402
 import reconexao  # noqa: E402
 import retry_policy  # noqa: E402
@@ -132,6 +133,10 @@ class Worker(threading.Thread):
                     log(f'{root.name}: edições aplicadas {applied["aplicados"]}, recusadas {applied["recusados"]}')
             except RuntimeError:
                 pass  # runner ativo: ele encerra a rodada ao ver o pedido
+            try:  # palpite dos catálogos para vídeos do YouTube em "Revisar" (poucas faixas por ciclo)
+                palpites.update(root)
+            except Exception as exc:
+                log(f'{root.name}: palpites: {type(exc).__name__}')
             if not is_active(root):
                 continue
             try:
@@ -352,7 +357,16 @@ class Painel:
         else:
             names, title = edicoes.clean_input(body.get('artistas'), body.get('titulo'))
             op = {'op': 'editar', 'position': position, 'artists': names, 'title': title}
-        edicoes.check(root, op)
+            duration = edicoes.clean_duration(body.get('duracao'))
+            if duration:
+                op['duration_ms'] = duration
+        track = edicoes.check(root, op)
+        if op['op'] == 'editar' and body.get('palpite') is True:   # aceito com um clique: registra a origem
+            guess = palpites.for_track(palpites.load(root), track)
+            if guess:
+                op['palpite'] = {'fontes': guess.get('fontes'), 'em': now()}
+                if op.get('duration_ms') and guess.get('duration_ms') == op['duration_ms']:
+                    op['duration_from'] = 'catalogo'
         edicoes.request(root, op)
         try:
             result = edicoes.apply(root, api=self.worker.api() if self.worker else None)

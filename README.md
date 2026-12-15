@@ -137,7 +137,11 @@ O nome e a senha ficam salvos no Mac depois da primeira conexão. Se a conexão 
 
 **Como funciona com o YouTube?** Do YouTube o app só lê a lista: o título de cada vídeo vira artista e título ("Artista - Título [CAT001]" vira "Artista" e "Título"), e a música é procurada no Soulseek, como as do Spotify. Canais oficiais ("Artista - Topic") entram direto; títulos que não seguem o padrão "Artista - Título" vão para **Revisar**. A playlist pode ser pública ou não listada. Vídeos indisponíveis no Brasil (removidos ou bloqueados) ficam de fora, e o painel avisa quantos. Como a duração de um vídeo comum pode diferir alguns segundos da faixa (vinil, introdução), o app aceita até 15 s de diferença nesses vídeos (6 s no Spotify e nos canais oficiais). Se o arquivo achado estiver como "Título - Artista", o app também reconhece.
 
-**E quando uma música não é achada?** Nas playlists novas, o app tenta mais: busca de novo sem a pontuação que atrapalha ("Hello?Repeat", "L'il"), com o título curto e com o segundo artista; depois procura o nome oficial da faixa no Deezer e no MusicBrainz (sem conta) e, se você colar um token em **Catálogos**, no Discogs. Um nome só é usado se a faixa for achada no Soulseek com ele, e o arquivo sai com o nome oficial; o painel mostra "achada como …".
+**E quando uma música não é achada?** Nas playlists novas, o app tenta mais: busca de novo sem a pontuação que atrapalha ("Hello?Repeat", "L'il"), com o título curto e com o segundo artista; depois procura o nome oficial da faixa no Deezer e no MusicBrainz (sem conta) e, se você colar um token em **Catálogos**, no Discogs. Um nome só é usado se a faixa for achada no Soulseek com ele, e o arquivo sai com o nome oficial; o painel mostra "achada como …". Nas playlists do YouTube, o nome do catálogo é testado logo depois do nome original (o título de um vídeo é escrito à mão); no Spotify, o nome já vem da gravadora e o catálogo fica por último.
+
+**E as faixas do YouTube em "Revisar"?** Para vídeos sem artista no título ou sem duração, o painel consulta os catálogos logo depois da importação e mostra um **palpite** ("Palpite: Artista – Título · Deezer, Discogs"). O palpite só aparece se o artista e o título do catálogo estiverem no título do vídeo, com a mesma versão e duração parecida. **Usar palpite** aplica com um clique (a faixa volta para a busca com esse nome e, se o vídeo não informa a duração, com a do catálogo); se não concordar, use **Editar** ou ignore. Nada muda sozinho.
+
+**E quando a fila de outro usuário não anda?** Nas playlists novas, se ninguém começar a enviar o arquivo em 30 minutos e outra pessoa tiver o mesmo arquivo, o app cancela o pedido e passa para essa pessoa (até 4 tentativas por busca). Quem deixou a fila parada vai para o fim da lista daquela faixa por 24 horas. Se só uma pessoa tem o arquivo, o app espera, como antes. Vale para Spotify e YouTube.
 
 **Em que formato as músicas ficam prontas?** Nas playlists novas, sempre em **MP3 320**. O app aceita arquivos sem perda (WAV, FLAC, AIFF, ALAC) e MP3 320; nunca MP3 abaixo de 320. Quando o arquivo achado é sem perda, ele vira MP3 320 (conferido quadro a quadro) e o original fica também na subpasta **Sem perda**, e o painel avisa ("também em FLAC"). Playlists criadas antes continuam como estavam (WAV) até você clicar em **Atualizar para as regras novas** no painel: o app guarda um backup dentro da pasta da playlist, passa a usar as regras novas nas faixas que faltam e manda as não encontradas para a busca de novo. Faixas já prontas ficam como estão.
 
@@ -221,8 +225,8 @@ Versões fixadas: Python 3.12.16 ([python-build-standalone](https://github.com/a
 ### Testes
 
 ```bash
-(cd app && python3 -m unittest -q)                                          # 167 testes
-(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 31 testes
+(cd app && python3 -m unittest -q)                                          # 189 testes
+(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 35 testes
 ```
 
 Quatro testes usam o ffmpeg real (`SOULSEEK_FFMPEG`, a cópia em `~/.local/opt/soulseek-playlist`, o Homebrew ou o PATH). Os demais rodam sem rede e sem ffmpeg.

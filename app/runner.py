@@ -114,6 +114,23 @@ def alternative_track(track, alternative):
                 alternativas=None, version_requires_review=False)
 
 
+STALLED_USER_SECONDS = 24 * 3600   # usuário que deixou a fila parada vai para o fim da lista por 24 h
+
+
+def queue_switch_seconds(criteria):
+    """Minutos sem nenhum byte numa fila remota antes de trocar de usuário (só nas regras novas)."""
+    value = (criteria or {}).get('trocar_fila_parada_minutos')
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        return None
+    return value * 60
+
+
+def stalled_users(record, now):
+    """Usuários que deixaram esta faixa parada na fila nas últimas 24 h."""
+    return {item.get('usuario') for item in record.get('usuarios_parados') or []
+            if now - float(item.get('em') or 0) < STALLED_USER_SECONDS}
+
+
 @contextmanager
 def single_instance(root):
     root = Path(root)
@@ -448,6 +465,7 @@ class Runner:
         if output_dir and not Path(output_dir).expanduser().is_absolute():
             raise ValueError('output_dir deve ser um caminho absoluto')
         self.output_dir = Path(output_dir).expanduser() if output_dir else self.root / 'Prontas para Rekordbox'
+        self.switch_after = queue_switch_seconds(criteria)
         self.stopped = False
 
     def summary(self, records):
@@ -556,7 +574,8 @@ class Runner:
                 continue
             if record.get('batch_id'):
                 self.poll(track, record)
-                continue
+                if record.get('batch_id') or record['status'] != 'ready_pending':
+                    continue   # só segue quando trocou de usuário (fila parada): enfileira o próximo já
             if record['status'] == 'pending':
                 try:
                     pool = self.find_candidates(track)
@@ -634,6 +653,9 @@ class Runner:
                 remaining = [c for c in record['candidates']
                              if c['format'].upper() in self.format_preference
                              and (c['username'], c['filename']) not in attempted]
+                if record.get('usuarios_parados'):   # quem deixou a fila parada fica por último (ordem estável)
+                    stalled = stalled_users(record, self.clock())
+                    remaining.sort(key=lambda c: c['username'] in stalled)
                 safe = [c for c in remaining if not self.source_path(track, c).exists() and
                         not self.source_path(track, c).is_symlink()]
                 if remaining and not safe:
@@ -765,10 +787,15 @@ class Runner:
             unique.setdefault((candidate['username'], candidate['filename'], candidate['size']), candidate)
         result = list(unique.values())
         # Só em playlists criadas com os critérios novos (as antigas seguem como sempre).
-        if not result and self.criteria.get('buscas_extras') is True:
-            result = self.extra_searches(track, used_queries)
-        if not result and self.criteria.get('nomes_alternativos') is True:
-            result = self.alternative_names(track)
+        # Vídeo do YouTube: o título é escrito à mão, então o nome do catálogo vem logo depois do
+        # original; no Spotify o nome já é o da gravadora e o catálogo fica por último.
+        steps = [('buscas_extras', lambda: self.extra_searches(track, used_queries)),
+                 ('nomes_alternativos', lambda: self.alternative_names(track))]
+        if track.get('source') == 'youtube':
+            steps.reverse()
+        for flag, step in steps:
+            if not result and self.criteria.get(flag) is True:
+                result = step()
         return result
 
     def search_and_match(self, match_track, query, tag, **mark):
@@ -867,6 +894,37 @@ class Runner:
         self.apply_batch(track, record, batch)
         self.save()
 
+    def switch_user(self, track, record):
+        """Fila remota parada sem nenhum byte e outro usuário com o arquivo: cancela e
+        passa para o próximo candidato. Devolve True se trocou."""
+        stuck = record['candidate'].get('username')
+        attempted = {(a['candidate']['username'], a['candidate']['filename']) for a in record.get('attempts', [])}
+        avoid = stalled_users(record, self.clock()) | {stuck}
+        others = [c for c in record.get('candidates') or []
+                  if c['format'].upper() in self.format_preference and c['username'] not in avoid
+                  and (c['username'], c['filename']) not in attempted]
+        cancel = getattr(self.api, 'cancel', None)
+        if not others or len(attempted) >= 4 or cancel is None or not record.get('transfer_id'):
+            return False
+        try:
+            cancel(stuck, record['transfer_id'])
+        except ApiError as exc:
+            if exc.status != 404:
+                return False   # não conseguiu cancelar: não arrisca baixar a faixa duas vezes
+        except Exception:
+            return False
+        now = self.clock()
+        record.setdefault('usuarios_parados', []).append(
+            {'usuario': stuck, 'em': now, 'arquivo': record['candidate'].get('filename')})
+        record.setdefault('errors', []).append(
+            {'phase': 'fila_parada', 'reason': f'{stuck} sem enviar nada; trocando de usuário'})
+        record['trocas_de_usuario'] = int(record.get('trocas_de_usuario') or 0) + 1
+        for key in ('batch_id', 'transfer_id', 'transfer_state', 'bytes_transferred', 'enqueue_confirmed',
+                    'last_progress_at', 'error_type'):
+            record.pop(key, None)
+        record['status'] = 'ready_pending'
+        return True
+
     def source_path(self, track, candidate):
         filename = candidate['filename'].replace('\\', '/').rsplit('/', 1)[-1]
         source_dir = self.root.parent / 'Downloads' / self.root.name / f"{track['position']:03d}"
@@ -894,6 +952,9 @@ class Runner:
             return
         if 'Succeeded' not in state or 'Completed' not in state:
             elapsed = self.clock() - record.setdefault('last_progress_at', self.clock())
+            if (not transferred and self.switch_after is not None and elapsed >= self.switch_after
+                    and self.switch_user(track, record)):
+                return
             record['status'] = 'queued_pending' if elapsed >= self.stall_timeout else 'downloading' if transferred else 'queued'
             return
         source = self.source_path(track, candidate)

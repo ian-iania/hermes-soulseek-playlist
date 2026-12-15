@@ -6,6 +6,7 @@ from pathlib import Path
 
 import atualizar_regras
 import edicoes
+import palpites
 import retry_policy
 
 # status técnico -> (grupo, rótulo)
@@ -88,6 +89,7 @@ def playlist_state(root, now, worker=None):
     tracks, groups, requeued = [], Counter(), 0
     next_retry = None
     pending = edicoes.pending_positions(root)
+    guesses = palpites.load(root)
     retry_request = (_read(root / retry_policy.REQUEST_FILE, {}) or {}).get('positions')
     retry_all = retry_request == 'todas'
     retry_positions = set(retry_request) if isinstance(retry_request, list) else set()
@@ -123,6 +125,9 @@ def playlist_state(root, now, worker=None):
             'pode_editar': edicoes.edit_blocker(track, record) is None, 'pode_excluir': True,
             'sem_perda': (record.get('lossless_copy') or {}).get('format'),
             'nome_alternativo': _alternative_label(track, candidate),
+            'trocas_usuario': int(record.get('trocas_de_usuario') or 0),
+            'palpite': palpites.for_track(guesses, track) if group == 'revisao' else None,
+            'sem_duracao': not int(track.get('duration_ms') or 0),
             'arquivo': Path(record['final_path']).name if record.get('final_path') else None,
             'pode_rebuscar': group in ('aguardando_rebusca', 'nao_encontrada') or
                              (group in ('na_fila', 'fila_parada') and not record.get('bytes_transferred')

@@ -438,7 +438,69 @@ class CatalogosServerTests(ServerFixture, unittest.TestCase):
         self.assertIn('id="dlg-catalogos"', page)
         self.assertIn('type="password"', page)
 
+class PalpiteServerTests(ServerFixture, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.yt = self.base / 'Yt'
+        (self.yt / 'app').mkdir(parents=True)
+        (self.yt / 'playlist.json').write_text(json.dumps({'source': 'youtube', 'playlist_name': 'Yt', 'tracks': [
+            {'position': 1, 'source': 'youtube', 'source_id': 'v1', 'title': 'Wait A Minute', 'artists_display': 'Ilkay Yeler',
+             'artists': [{'name': 'Ilkay Yeler'}], 'duration_ms': 0, 'version_requires_review': True,
+             'review_reason': 'sem_duracao', 'youtube_title': 'Ilkay Yeler - Wait A Minute'}]}))
+        (self.yt / 'criterios_busca.json').write_text('{}')
+        guess = {'artists': ['Ilkay Yeler'], 'artists_display': 'Ilkay Yeler', 'title': 'Wait A Minute',
+                 'duration_ms': 375000, 'fontes': ['Deezer']}
+        (self.yt / 'palpites.json').write_text(json.dumps({'faixas': {'1': {
+            'titulo': 'Wait A Minute', 'consultado_em': 1, 'palpite': guess}}}))
+
+    def test_guess_is_shown_and_accepted_with_one_click(self):
+        faixa = self.call('GET', '/api/playlist?pasta=Yt')[1]['faixas'][0]
+        self.assertEqual(faixa['palpite']['duration_ms'], 375000)
+        self.assertTrue(faixa['sem_duracao'])
+        status, result = self.call('POST', '/api/editar', {'pasta': 'Yt', 'posicao': 1, 'artistas': 'Ilkay Yeler',
+                                                           'titulo': 'Wait A Minute'})
+        self.assertEqual(status, 400)
+        self.assertIn('duração', result['erro'])
+        status, result = self.call('POST', '/api/editar', {'pasta': 'Yt', 'posicao': 1, 'artistas': ['Ilkay Yeler'],
+                                                           'titulo': 'Wait A Minute', 'duracao': 375000, 'palpite': True})
+        self.assertEqual((status, result['aplicado']), (200, True))
+        track = json.loads((self.yt / 'playlist.json').read_text())['tracks'][0]
+        self.assertEqual((track['duration_ms'], track['duration_from']), (375000, 'catalogo'))
+        self.assertEqual(track['accepted_guess']['fontes'], ['Deezer'])
+        faixa = self.call('GET', '/api/playlist?pasta=Yt')[1]['faixas'][0]
+        self.assertIsNone(faixa['palpite'])
+        self.assertEqual(faixa['duracao'], '6:15')
+
+    def test_typed_duration_is_accepted(self):
+        status, result = self.call('POST', '/api/editar', {'pasta': 'Yt', 'posicao': 1, 'artistas': 'Ilkay Yeler',
+                                                           'titulo': 'Wait A Minute', 'duracao': '6:20'})
+        self.assertEqual(status, 200)
+        track = json.loads((self.yt / 'playlist.json').read_text())['tracks'][0]
+        self.assertEqual((track['duration_ms'], track['duration_from']), (380000, 'usuario'))
+        self.assertNotIn('accepted_guess', track)
+        status, result = self.call('POST', '/api/editar', {'pasta': 'Minha', 'posicao': 1, 'artistas': 'A',
+                                                           'titulo': 'B', 'duracao': '99:99'})
+        self.assertEqual(status, 400)
+
+    def test_page_has_the_guess_button_and_duration_field(self):
+        page = self.call('GET', '/')[1].decode('utf-8')
+        self.assertIn('Usar palpite', page)
+        self.assertIn('editar-duracao', page)
+
+
 class WorkerEdicaoTests(WorkerFixture, unittest.TestCase):
+    def test_worker_asks_the_catalogs_for_guesses_in_every_playlist(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = make_playlist(temp, 'A', ['notfound'], authorized=False)
+            worker, runs = self.worker(temp)
+            seen = []
+            with mock.patch.object(painel.palpites, 'update', lambda r: seen.append(Path(r).name) or 0):
+                self.cycle_at(worker, 1000)
+            self.assertEqual(seen, ['A'])
+            with mock.patch.object(painel.palpites, 'update', side_effect=OSError('rede')):
+                self.cycle_at(worker, 2000)   # erro nos catálogos não derruba o ciclo
+            self.assertEqual(runs, [])
+
     def test_worker_applies_pending_edits_even_on_playlists_not_started(self):
         with tempfile.TemporaryDirectory() as temp:
             root = make_playlist(temp, 'A', ['notfound', 'pending'], authorized=False)

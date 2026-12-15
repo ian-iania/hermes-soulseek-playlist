@@ -54,6 +54,35 @@ def clean_input(artists, title):
     return names, title
 
 
+MIN_DURATION_MS, MAX_DURATION_MS = 30_000, 20 * 60_000
+NEEDS_DURATION = ('Este vídeo não informa a duração. Preencha a duração (minutos:segundos, como 6:15): '
+                  'é ela que confere se o arquivo achado é a mesma faixa.')
+
+
+def clean_duration(value):
+    """Duração digitada ("6:15") ou vinda do palpite (milissegundos). None quando vazia."""
+    if value is None or value == '':
+        return None
+    if isinstance(value, str):
+        parts = value.strip().split(':')
+        if len(parts) not in (2, 3) or not all(p.isdigit() for p in parts) or any(int(p) >= 60 for p in parts[1:]):
+            raise ValueError('Duração inválida: use minutos:segundos, como 6:15.')
+        seconds = 0
+        for part in parts:
+            seconds = seconds * 60 + int(part)
+        value = seconds * 1000
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError('Duração inválida: use minutos:segundos, como 6:15.')
+    if not MIN_DURATION_MS <= value <= MAX_DURATION_MS:
+        raise ValueError('A duração precisa estar entre 0:30 e 20:00.')
+    return value
+
+
+def _check_duration(track, op):
+    if not int(track.get('duration_ms') or 0) and not op.get('duration_ms'):
+        raise ValueError(NEEDS_DURATION)
+
+
 def confirmed(word):
     return isinstance(word, str) and word.strip().casefold() == CONFIRM_WORD
 
@@ -91,6 +120,7 @@ def check(root, op):
         blocker = edit_blocker(track, record)
         if blocker:
             raise ValueError(blocker)
+        _check_duration(track, op)
     elif track.get('excluded'):
         raise ValueError('Esta faixa já foi excluída.')
     return track
@@ -119,6 +149,12 @@ def _edit(track, record, root, now, op):
                  artists_display=', '.join(names), search_query=names[0] + ' ' + op['title'],
                  version_requires_review=False, review_reason=None, alternate_reading=None,
                  title_reading='editado', edited_by_user=True)
+    if op.get('duration_ms') and not int(track.get('duration_ms') or 0):   # vídeo sem duração
+        seconds = op['duration_ms'] // 1000
+        track.update(duration_ms=op['duration_ms'], duration_display=f'{seconds // 60}:{seconds % 60:02d}',
+                     duration_from=op.get('duration_from') or 'usuario')
+    if op.get('palpite'):
+        track['accepted_guess'] = op['palpite']
     track.pop('alternativas', None)               # nomes de catálogo eram do nome antigo
     track.pop('alternativas_consultadas_em', None)
     if record is not None:
@@ -174,7 +210,9 @@ def apply(root, now=None, api=None):
                     if blocker:
                         raise ValueError(blocker)
                     names, title = clean_input(op.get('artists'), op.get('title'))
-                    _edit(track, record, root, now, dict(op, artists=names, title=title))
+                    duration = clean_duration(op.get('duration_ms'))
+                    _check_duration(track, dict(op, duration_ms=duration))
+                    _edit(track, record, root, now, dict(op, artists=names, title=title, duration_ms=duration))
                 elif op.get('op') == 'excluir':
                     if track.get('excluded'):
                         raise ValueError('Esta faixa já foi excluída.')

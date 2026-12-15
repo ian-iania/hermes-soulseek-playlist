@@ -166,12 +166,28 @@ class RunnerFlowTests(unittest.TestCase):
         return batch.find_candidates(item), api, root
 
     def test_fallback_search_finds_what_punctuation_hid(self):
+        consulted = []
         with tempfile.TemporaryDirectory() as temp:
-            item = track(title='Elevate Escalate', artists=('Hello?Repeat Soundsystem',), seconds=484)
+            item = track(title='Elevate Escalate', artists=('Hello?Repeat Soundsystem',), seconds=484,
+                         source='spotify', spotify_id='sp1')
             found, api, _ = self.run_find(temp, item, [wav('Hello Repeat Soundsystem - Elevate Escalate.wav', 484)],
-                                          alternatives=lambda t: self.fail('não deveria consultar catálogos'))
+                                          alternatives=lambda t: consulted.append(t) or [])
             self.assertEqual(api.queries, ['Hello?Repeat Soundsystem Elevate Escalate', 'Hello Repeat Soundsystem Elevate Escalate'])
             self.assertEqual(len(found), 1)
+            self.assertEqual(consulted, [])   # Spotify: catálogo só depois das buscas de reserva
+
+    def test_youtube_tries_the_catalog_name_before_the_fallback_searches(self):
+        official = {'artists': [{'name': 'Hello?Repeat Soundsystem'}], 'artists_display': 'Hello?Repeat Soundsystem',
+                    'title': 'Elevate Escalate (Original Mix)', 'duration_ms': 484000, 'fonte': 'Discogs'}
+        order = []
+        with tempfile.TemporaryDirectory() as temp:
+            item = track(title='Elevate Escalate', artists=('Hello?Repeat Soundsystem',), seconds=484)
+            files = [wav('Hello Repeat Soundsystem - Elevate Escalate.wav', 484)]
+            found, api, _ = self.run_find(temp, item, files, alternatives=lambda t: order.append('catalogo') or [official])
+            self.assertEqual(order, ['catalogo'])
+            self.assertEqual(api.queries, ['Hello?Repeat Soundsystem Elevate Escalate',
+                                           'Hello Repeat Soundsystem Elevate Escalate'])
+            self.assertEqual((found[0]['reading'], found[0]['alternativa']), ('alternativa', 0))
 
     def test_catalog_name_is_validated_in_soulseek_persisted_and_used_for_the_file_name(self):
         official = {'artists': [{'name': 'Soul Mekanik'}], 'artists_display': 'Soul Mekanik',

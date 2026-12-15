@@ -133,7 +133,8 @@ Vídeos apagados, privados ou bloqueados no Brasil não aparecem para quem não 
 ### Muitas faixas em "Revisar"
 
 O título de um vídeo é texto livre. O app separa artista e título quando o vídeo segue o padrão "Artista - Título"; os outros ficam em **Revisar** e não são buscados. Para cada um:
-- **Editar:** informe artista e título (mantenha a versão, como "(Original Mix)"). A faixa volta para a fila com o novo nome.
+- **Usar palpite:** quando os catálogos reconhecem o vídeo, a faixa mostra "Palpite: Artista – Título". Um clique aplica o palpite (com a duração do catálogo, se o vídeo não tem duração) e a faixa volta para a busca.
+- **Editar:** informe artista e título (mantenha a versão, como "(Original Mix)"). Se o vídeo não informa a duração, preencha também a duração (minutos:segundos); sem ela não dá para conferir o arquivo. A faixa volta para a fila com o novo nome.
 - **Excluir:** para vídeos que não são música (ou sets inteiros). Digite `excluir` e aperte **Enter**.
 
 Vídeos com mais de 20 minutos vão para "Revisar" porque costumam ser sets, não faixas.
@@ -167,7 +168,7 @@ O Soulseek é uma rede de pessoas compartilhando arquivos dos próprios computad
 | O que aparece na faixa | O que significa | O que fazer |
 | --- | --- | --- |
 | Ainda não buscada | Esperando a vez | Nada; o app busca uma faixa por vez. |
-| Na fila do outro usuário | A pessoa que tem o arquivo está atendendo outros downloads | Esperar. Se a fila ficar parada por 6 horas, o app cancela e procura outra fonte. |
+| Na fila do outro usuário | A pessoa que tem o arquivo está atendendo outros downloads | Esperar. Nas playlists novas, se nada começar em 30 min e outra pessoa tiver o arquivo, o app troca de usuário sozinho ("trocou de usuário 1×" no detalhe). Sem outra fonte, depois de 6 horas o app cancela e busca de novo. |
 | Fila parada (outro usuário sem resposta) | A pessoa saiu da rede no meio | O app volta a tentar sozinho. |
 | Não encontrada ↻ | Ninguém online tinha a faixa no formato aceito | O app tenta de novo em 30 min, 1 h, 2 h, 4 h e depois a cada 6 h, por 7 dias. **Rebuscar agora** força uma nova busca na hora. |
 | Erro na busca ↻ | O slskd recusou a busca, quase sempre porque a conta estava desconectada | Confira se o topo diz "Soulseek conectado" e clique em **Rebuscar agora**. |
