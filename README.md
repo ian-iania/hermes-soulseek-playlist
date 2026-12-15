@@ -219,7 +219,7 @@ Versões fixadas: Python 3.12.16 ([python-build-standalone](https://github.com/a
 ### Testes
 
 ```bash
-(cd app && python3 -m unittest -q)                                          # 160 testes
+(cd app && python3 -m unittest -q)                                          # 164 testes
 (cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 29 testes
 ```
 

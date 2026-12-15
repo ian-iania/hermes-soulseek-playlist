@@ -701,6 +701,7 @@ class Runner:
                         'AIFF': 'aiff', 'ALAC': 'alac'}
 
         used_queries = []
+        self._responses_by_query = {}   # buscas de reserva e nomes alternativos reaproveitam respostas idênticas
 
         def batch(query, attempt, expected_format=None):
             nonlocal complete
@@ -728,6 +729,8 @@ class Runner:
             if result is None:
                 result = self.api.search(query, attempt_prefix, sleep=self.sleep,
                                          response_limit=self.search_response_limit)
+            if result['state'].get('isComplete'):
+                self._responses_by_query[query] = result
             complete = complete and bool(result['state'].get('isComplete'))
             if complete:
                 pool.extend(dict(self.compact(c), search_id=result['id'])
@@ -770,8 +773,11 @@ class Runner:
         """Uma busca a mais no Soulseek (com cache conferido pelo texto) e o matching."""
         prefix = self.root / 'buscas' / f"{match_track['position']:03d}-{tag}"
         paths = [Path(str(prefix) + suffix) for suffix in ('-state.json', '-responses.json', '-request.json')]
-        result = None
-        if all(path.exists() for path in paths):
+        cache = getattr(self, '_responses_by_query', None)
+        if cache is None:
+            cache = self._responses_by_query = {}
+        result = cache.get(query)   # mesma busca já feita nesta rodada: não pergunta de novo ao Soulseek
+        if result is None and all(path.exists() for path in paths):
             state = json.loads(paths[0].read_text(encoding='utf-8'))
             if state.get('isComplete') and json.loads(paths[2].read_text(encoding='utf-8')).get('searchText') == query:
                 result = {'id': state['id'], 'state': state,
@@ -780,6 +786,7 @@ class Runner:
             result = self.api.search(query, prefix, sleep=self.sleep, response_limit=self.search_response_limit)
         if not result['state'].get('isComplete'):
             return []
+        cache[query] = result
         found = [dict(self.compact(c), search_id=result['id'], **mark)
                  for c in self.matcher(match_track, result['responses'])
                  if c['format'].upper() in self.format_preference]

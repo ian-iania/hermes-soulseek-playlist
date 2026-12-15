@@ -315,3 +315,18 @@ class SameVersionTests(unittest.TestCase):
             self.assertEqual(found, [])
             self.assertNotIn('Ark Sweet Chat Rio Dimbiman Remix', api.queries)
             self.assertFalse(json.loads((root / 'playlist.json').read_text())['tracks'][0]['alternativas'][0]['verificada'])
+
+
+class ReuseTests(unittest.TestCase):
+    def test_identical_queries_reuse_the_same_soulseek_answer(self):
+        same_short = {'artists': [{'name': 'Ark'}], 'artists_display': 'Ark', 'title': 'Sweet Chat Rio (Isolée Rmx)',
+                      'duration_ms': None, 'fonte': 'Discogs'}
+        item = track(title='Sweet Chat Rio (Isolée Remix)', artists=('Ark',), seconds=395, alternativas=[same_short])
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'L'
+            root.mkdir()
+            (root / 'playlist.json').write_text(json.dumps({'tracks': [item]}))
+            api = Api([wav('Ark - Sweet Chat Rio (Isolee Rmx).wav', 395)])
+            found = runner.Runner(root, [item], RunnerFlowTests.CRITERIA, api=api).find_candidates(item)
+            self.assertEqual(api.queries, ['Ark Sweet Chat Rio'])   # a sugestão usou a resposta da busca principal
+            self.assertEqual([c['reading'] for c in found], ['alternativa'])
