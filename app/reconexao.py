@@ -16,6 +16,11 @@ ficar caída. Esta política decide quando o painel deve pedir a reconexão:
   derrubaria o outro programa, num empurra-empurra sem fim: a reconexão
   automática pausa por 1 hora e o painel avisa. O botão "Reconectar" desfaz a
   pausa.
+- disjuntor: se a conta continua fora por 10 minutos seguidos (o servidor aceita a
+  conexão e a fecha, a conta está bloqueada, a rede está ruim...), o painel DESLIGA o
+  slskd, que sozinho ficaria tentando sem parar, e espera 30 min, depois 1 h, 2 h e
+  4 h entre as tentativas, para não piorar um bloqueio temporário do servidor. Uma
+  tentativa só ao fim de cada espera. O botão "Reconectar" desfaz a espera.
 """
 
 # Espera antes de cada tentativa, em segundos.
@@ -25,6 +30,10 @@ QUEDA_RAPIDA_SEGUNDOS = 600    # caiu menos de 10 min depois de uma reconexão a
 QUEDAS_PARA_PAUSAR = 2
 PAUSA_SEGUNDOS = 3600
 CARENCIA_SEGUNDOS = 90         # depois de o usuário reconectar ou trocar a conta, o slskd está subindo
+
+LIMITE_FORA_SEGUNDOS = 600     # fora por tanto tempo seguido: aciona o disjuntor
+ESPERAS = (1800, 3600, 7200, 14400)   # desligado entre tentativas; o último vale dali em diante
+CARENCIA_DEPOIS_DA_ESPERA = 120
 
 MSG_OUTRO_PROGRAMA = ('A conta caiu de novo logo depois de reconectar. Quase sempre é a mesma conta aberta '
                       'em outro programa Soulseek (SoulseekQt, Nicotine+, outro computador). A reconexão '
@@ -47,10 +56,37 @@ class Reconexao:
         self.quedas_rapidas = 0
         self.pausada_ate = None
         self.logado = None
+        self.espera_ate = None       # disjuntor: slskd desligado até este instante
+        self.nivel_espera = 0
+
+    def deve_desligar(self, agora):
+        """Fora há tempo demais (e sem ser o caso do outro programa): desligar o slskd por um tempo."""
+        return (not self.logado and not self.pausada(agora) and self.espera_ate is None
+                and self.desde is not None and agora - self.desde >= LIMITE_FORA_SEGUNDOS)
+
+    def iniciar_espera(self, agora):
+        espera = ESPERAS[min(self.nivel_espera, len(ESPERAS) - 1)]
+        self.nivel_espera += 1
+        self.espera_ate = agora + espera
+        self.tentativas, self.ultima_tentativa = 0, None
+        return espera
+
+    def em_espera(self, agora):
+        return self.espera_ate is not None and agora < self.espera_ate
+
+    def espera_terminou(self, agora):
+        return self.espera_ate is not None and agora >= self.espera_ate
+
+    def depois_da_espera(self, agora):
+        """O slskd foi religado depois da espera: dá um tempo e recomeça a contar a queda."""
+        self.espera_ate = None
+        self.carencia_ate = agora + CARENCIA_DEPOIS_DA_ESPERA
+        self.desde, self.logado = None, None
 
     def observar(self, logado, agora):
         """Registra o estado atual da conta; chame a cada verificação do slskd."""
         if logado:
+            self.nivel_espera = 0
             if self.tentativas:
                 self.reconectou_em = agora
             elif self.reconectou_em and agora - self.reconectou_em >= QUEDA_RAPIDA_SEGUNDOS:
@@ -94,6 +130,10 @@ class Reconexao:
         """O que o painel mostra ao usuário."""
         if self.logado:
             return None
+        if self.espera_ate is not None:
+            return {'estado': 'espera', 'ate': self.espera_ate,
+                    'mensagem': 'O Soulseek não aceitou a conexão por mais de 10 minutos. O app desligou as '
+                                'tentativas para não piorar um possível bloqueio e tenta de novo sozinho.'}
         if self.pausada(agora):
             return {'estado': 'pausada', 'mensagem': MSG_OUTRO_PROGRAMA}
         if self.tentativas:

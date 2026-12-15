@@ -176,10 +176,35 @@ class Worker(threading.Thread):
 
     def reconectar_se_preciso(self, slskd):
         """Conta configurada, conta caída e música para buscar: pede a reconexão sozinho."""
-        if self.liberado or not slskd['online']:
-            return  # liberado de propósito, ou slskd fora do ar: quem o liga é o app Garimpo Digital
+        if self.liberado:
+            return  # liberado de propósito
+        agora = now()
+        if self.reconexao.em_espera(agora):
+            return  # disjuntor: slskd desligado de propósito até o fim da espera
+        if self.reconexao.espera_terminou(agora):
+            try:
+                self.conta.restart()   # uma tentativa só ao fim da espera
+                log('Soulseek: fim da espera, slskd religado para uma tentativa')
+            except Exception as exc:
+                log(f'religar o slskd falhou: {type(exc).__name__}')
+            self.reconexao.depois_da_espera(agora)
+            self._api = None
+            self.slskd['verificado_em'] = None
+            return
+        if not slskd['online']:
+            return  # slskd fora do ar: quem o liga é o app Garimpo Digital
         self.reconexao.observar(slskd['logado'], now())
         if slskd['logado'] or not self.conta.current_username():
+            return
+        if self.reconexao.deve_desligar(agora):
+            try:
+                espera = self.reconexao.iniciar_espera(agora)
+                self.conta.stop()
+                self._api = None
+                self.slskd = {'online': False, 'logado': False, 'verificado_em': agora}
+                log(f'Soulseek fora por mais de 10 min: slskd desligado por {espera // 60} min para não insistir no servidor')
+            except Exception as exc:
+                log(f'desligar o slskd falhou: {type(exc).__name__}')
             return
         if not any(is_active(root) and painel_estado.has_work(root) for root in playlists(self.base)):
             return

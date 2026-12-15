@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 1.1.1
+
+- **Disjuntor da conexão**: se a conta Soulseek fica 10 minutos seguidos sem conectar (servidor que fecha a conexão, bloqueio de IP, rede ruim), o app desliga o slskd, que sozinho ficaria tentando sem parar, e só tenta de novo depois de 30 min, 1 h, 2 h e 4 h (uma tentativa por vez). O topo mostra "tentativas em pausa até HH:MM" e o botão **Tentar agora**. Isso evita agravar um bloqueio temporário do servidor.
+
 ## 1.1.0
 
 - **Liberar Soulseek**: botão no topo do painel para usar a mesma conta em outro programa (SoulseekQt, Nicotine+). Desliga o slskd, pausa a reconexão automática e mostra "Soulseek liberado"; **Reconectar o app** volta a conectar. Recusa durante uma rodada de downloads.
