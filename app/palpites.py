@@ -18,6 +18,7 @@ Playlists do Spotify não passam por aqui.
 """
 
 import json
+import re
 import statistics
 import time
 from pathlib import Path
@@ -74,16 +75,39 @@ def _with_duration(entry):
     return bool(entry.get('duration_ms')) and MIN_DURATION_MS <= entry['duration_ms'] <= MAX_DURATION_MS
 
 
+_FILLER = re.compile(r'\b(?:presents?|pres|feat(?:uring)?|ft)\b\.?', re.I)
+_PRESENTS = re.compile(r'\s+(?:presents?|pres\.)\s+', re.I)
+
+
+def video_queries(title):
+    """Busca livre sem as palavras que atrapalham ("presents", "feat") e, quando o título é
+    "Artista presents Título", a busca por artista e título separados."""
+    title = str(title or '')
+    free = na.search_text(_FILLER.sub(' ', re.sub(r'\.{2,}', ' ', title)))
+    split = None
+    parts = _PRESENTS.split(title, maxsplit=1)
+    if len(parts) == 2:
+        artist = na.search_text(parts[0])
+        song = na.search_text(re.split(r'\s+(?:feat(?:uring)?|ft)\b', parts[1], flags=re.I)[0])
+        if artist and song:
+            split = (artist, song)
+    return (free if len(free.split()) >= 2 else None), split
+
+
 def _sources(track, config, opener, sleep):
     """(consultas, regra) para o motivo da revisão."""
     token = config.get('discogs_token')
     if track.get('review_reason') == 'sem_artista':
-        text = na.search_text(track.get('title') or track.get('youtube_title'))
-        if len(text.split()) < 2:
-            return [], None
-        calls = [lambda: na.deezer_text(text, opener)]
-        if token:
-            calls.append(lambda: na.discogs(None, None, token, opener, text=text))
+        free, split = video_queries(track.get('title') or track.get('youtube_title'))
+        calls = []
+        if free:
+            calls.append(lambda: na.deezer_text(free, opener))
+            if token:
+                calls.append(lambda: na.discogs(None, None, token, opener, text=free))
+        if split:
+            calls.append(lambda: na.deezer(split[0], split[1], opener))
+            if token:
+                calls.append(lambda: na.discogs(split[0], split[1], token, opener))
         return calls, lambda entry: fits_video(entry, track)
     names = na._artist_names(track)
     if not names or not track.get('title'):

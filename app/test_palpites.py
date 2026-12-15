@@ -53,8 +53,23 @@ class GuessTests(unittest.TestCase):
         self.assertTrue(answered)
         self.assertEqual((value['artists'], value['title']), (['Moodymann'], 'Nuttin But Magic'))
         self.assertEqual(value['fontes'], ['Deezer', 'Discogs'])   # os dois catálogos concordam
-        self.assertTrue(any('q=Moodymann+presents+Nuttin+But+Magic' in url for url in opener.calls))
+        self.assertTrue(any('q=Moodymann+Nuttin+But+Magic' in url for url in opener.calls))
         self.assertFalse(any('musicbrainz' in url for url in opener.calls))
+
+    def test_queries_drop_presents_and_feat_and_split_artist_from_title(self):
+        self.assertEqual(palpites.video_queries('Moodymann presents nuttn but magic feat...J.A.N.'),
+                         ('Moodymann nuttn but magic J.A.N.', ('Moodymann', 'nuttn but magic')))
+        self.assertEqual(palpites.video_queries('got house?'), ('got house', None))
+        self.assertEqual(palpites.video_queries('Intro'), (None, None))
+
+    def test_one_version_among_several_is_not_guessed(self):
+        versions = {'data': [
+            {'title': 'The True Story Of House Music (Body Mechanix Authentic Garage Groove)', 'duration': 285,
+             'artist': {'name': 'L.B. Bad'}},
+            {'title': 'The True Story Of House Music (Body Mechanix Instrumental)', 'duration': 286,
+             'artist': {'name': 'L.B. Bad'}}]}
+        item = video(title='The Prince of Dance Music, L B Bad Presents The True Story of House Music', seconds=295)
+        self.assertEqual(palpites.guess(item, config={}, opener=FakeOpener({'api.deezer.com': versions})), (None, True))
 
     def test_nothing_that_fits_gives_no_guess_but_counts_as_consulted(self):
         opener = FakeOpener({'api.deezer.com': {'data': [
