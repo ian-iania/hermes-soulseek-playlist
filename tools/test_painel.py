@@ -290,6 +290,26 @@ class WorkerTests(WorkerFixture, unittest.TestCase):
             self.cycle_at(worker, 100)            # o FakeApi está no ar de novo: alguém religou o slskd
             self.assertFalse(worker.liberado)
 
+    def test_breaker_stops_slskd_after_ten_minutes_down_then_tries_once_after_the_wait(self):
+        with tempfile.TemporaryDirectory() as temp:
+            conta = FakeConta()
+            worker, runs = self.worker(temp, logged=False, conta=conta)   # sem playlists: nada a buscar
+            self.cycle_at(worker, 1000)
+            self.cycle_at(worker, 1300)
+            self.assertEqual(getattr(conta, 'stops', 0), 0)
+            self.cycle_at(worker, 1600)                         # 10 min fora
+            self.assertEqual(conta.stops, 1)
+            est = painel.Painel(Path(temp), worker, conta=conta).estado()
+            self.assertEqual(est['slskd']['reconexao']['estado'], 'espera')
+            worker.api_factory = lambda: (_ for _ in ()).throw(OSError('slskd desligado'))
+            for t in (1700, 2500, 3300):                        # durante a espera nada é religado
+                self.cycle_at(worker, t)
+            self.assertEqual(conta.restarts, 0)
+            self.cycle_at(worker, 3401)                         # fim dos 30 min: uma tentativa
+            self.assertEqual(conta.restarts, 1)
+            self.cycle_at(worker, 3500)
+            self.assertEqual(conta.restarts, 1)
+
     def test_no_reconnect_without_work_or_without_account(self):
         for statuses, usuario in ((['completed_verified'], 'dj'), (['pending'], None)):
             with tempfile.TemporaryDirectory() as temp:

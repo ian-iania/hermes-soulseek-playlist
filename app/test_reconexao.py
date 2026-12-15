@@ -71,5 +71,52 @@ class ReconexaoTests(unittest.TestCase):
         self.assertEqual(r.acao(t + rx.DEPOIS), 'reiniciar')
 
 
+class DisjuntorTests(unittest.TestCase):
+    def fora_ate(self, r, inicio, fim, passo=30):
+        for t in range(inicio, fim, passo):
+            r.observar(False, t)
+
+    def test_breaker_trips_after_ten_minutes_out_and_waits_with_growing_pauses(self):
+        r = rx.Reconexao()
+        r.observar(False, 1000)
+        self.assertFalse(r.deve_desligar(1000 + 599))
+        self.assertTrue(r.deve_desligar(1000 + 600))
+        self.assertEqual(r.iniciar_espera(1600), 1800)
+        self.assertTrue(r.em_espera(1600 + 1799))
+        self.assertEqual(r.resumo(1700)['estado'], 'espera')
+        self.assertTrue(r.espera_terminou(1600 + 1800))
+        r.depois_da_espera(3400)
+        self.assertIsNone(r.espera_ate)
+        r.observar(False, 3400)           # continua fora: recomeça a contar
+        self.assertFalse(r.deve_desligar(3400 + 599))
+        self.assertTrue(r.deve_desligar(4000))
+        self.assertEqual([r.iniciar_espera(0), r.iniciar_espera(0), r.iniciar_espera(0), r.iniciar_espera(0)],
+                         [3600, 7200, 14400, 14400])
+
+    def test_login_resets_the_breaker_level(self):
+        r = rx.Reconexao()
+        r.observar(False, 0)
+        r.iniciar_espera(600)
+        r.depois_da_espera(2400)
+        r.observar(True, 2500)
+        self.assertEqual(r.nivel_espera, 0)
+        self.assertIsNone(r.resumo(2500))
+
+    def test_does_not_trip_while_paused_for_another_program_or_when_logged_in(self):
+        r = rx.Reconexao()
+        r.observar(True, 0)
+        self.assertFalse(r.deve_desligar(5000))
+        r.pausada_ate = 9000
+        r.logado, r.desde = False, 0
+        self.assertFalse(r.deve_desligar(5000))
+
+    def test_manual_reconnect_clears_the_wait(self):
+        r = rx.Reconexao()
+        r.observar(False, 0)
+        r.iniciar_espera(600)
+        r.reset(700)
+        self.assertEqual((r.espera_ate, r.nivel_espera), (None, 0))
+
+
 if __name__ == '__main__':
     unittest.main()
