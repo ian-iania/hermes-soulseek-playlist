@@ -90,6 +90,8 @@ button.perigo { color: var(--critical); }
 button.perigo.primary { background: var(--critical); border-color: var(--critical); color: #fff; }
 .original { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; margin-top: 8px; }
 .original .rot { color: var(--muted); }
+#toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: min(640px, 92vw); z-index: 10;
+  padding: 10px 16px; border-radius: 10px; background: var(--text); color: var(--surface); box-shadow: 0 6px 24px rgba(0,0,0,.25); font-size: 13.5px; }
 </style>
 </head>
 <body>
@@ -202,6 +204,7 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
   </form>
 </dialog>
 
+<div id="toast" role="status" aria-live="polite" hidden></div>
 <script>
 'use strict';
 const SEG_COLOR = { pronta: 'var(--good)', andamento: 'var(--progress)', aguardando_rebusca: 'var(--warning)',
@@ -268,7 +271,7 @@ function desenharLista() {
   const nav = document.getElementById('lista');
   if (!estado.playlists.length) { nav.replaceChildren(el('div', { class: 'vazio' }, 'Nenhuma playlist ainda.')); return; }
   nav.replaceChildren(...estado.playlists.map(p => el('button', { class: 'item' + (p.pasta === selecionada ? ' sel' : ''),
-    onclick: () => { selecionada = p.pasta; filtro = 'todas'; atualizar(); } },
+    onclick: () => { selecionada = p.pasta; filtro = 'todas'; ultimaChave = ''; atualizar(); } },
     el('span', { class: 'nome' }, fonteBadge(p.fonte), p.nome),
     el('span', { class: 'sub' }, `${p.indicadores.prontas}/${p.indicadores.total} prontas · ${SITUACAO[p.situacao]}`))));
 }
@@ -277,9 +280,20 @@ function tile(num, rot, extra) {
   return el('div', { class: 'tile' }, el('div', { class: 'num' }, num), el('div', { class: 'rot' }, rot), extra ? el('div', { class: 'extra' }, extra) : null);
 }
 
+let toastTimer = null;
+function aviso(texto) {
+  const t = document.getElementById('toast');
+  t.textContent = texto; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 6000);
+}
+const AVISO_ACAO = {
+  '/api/rebuscar': 'Pedido de rebusca registrado. Se uma rodada estiver em andamento, ela é encerrada e a rebusca começa em seguida.',
+  '/api/pausar': 'Pausando: a rodada em andamento termina e nada novo começa.',
+  '/api/iniciar': 'Downloads ligados para esta playlist.' };
 async function acao(path, body, confirmar) {
   if (confirmar && !confirm(confirmar)) return;
-  try { await api(path, body); await atualizar(); } catch (e) { alert(e.message); }
+  try { await api(path, body); if (AVISO_ACAO[path]) aviso(AVISO_ACAO[path]); ultimaChave = ''; await atualizar(); }
+  catch (e) { alert(e.message); }
 }
 
 function desenharDetalhe() {
@@ -291,8 +305,11 @@ function desenharDetalhe() {
     'Iniciar os downloads desta playlist pela rede Soulseek?') }, 'Iniciar downloads'));
   else if (d.situacao === 'pausada') botoes.push(el('button', { class: 'primary', onclick: () => acao('/api/iniciar', { pasta }) }, 'Retomar'));
   else botoes.push(el('button', { onclick: () => acao('/api/pausar', { pasta }) }, 'Pausar'));
-  botoes.push(el('button', { disabled: (k.aguardando_rebusca + k.nao_encontradas + k.fila_parada) ? null : '',
-    onclick: () => acao('/api/rebuscar', { pasta, posicoes: 'todas' }) }, 'Rebuscar agora'));
+  const algoParaRebuscar = k.aguardando_rebusca + k.nao_encontradas + k.fila_parada;
+  botoes.push(el('button', { disabled: (algoParaRebuscar && !d.rebusca_pendente) ? null : '',
+    title: d.rebusca_pendente ? 'Já há um pedido de rebusca esperando a rodada atual terminar'
+      : algoParaRebuscar ? 'Procura de novo as faixas que não foram achadas' : 'Nada para rebuscar: as faixas já estão na fila de busca',
+    onclick: () => acao('/api/rebuscar', { pasta, posicoes: 'todas' }) }, d.rebusca_pendente ? 'Rebusca pedida…' : 'Rebuscar agora'));
   botoes.push(el('button', { onclick: () => acao('/api/abrir', { pasta, alvo: 'destino' }) }, 'Abrir pasta das prontas'));
 
   const avisos = [];
@@ -365,7 +382,8 @@ function desenharTabela() {
     return el('tr', {},
       el('td', { class: 'num' }, f.posicao),
       el('td', {}, el('div', {}, f.titulo, f.editada ? el('span', { class: 'tag' }, 'editada') : null,
-          f.pendente ? el('span', { class: 'tag', title: 'Será aplicada quando a rodada atual terminar' }, 'alteração pendente') : null),
+          f.pendente ? el('span', { class: 'tag', title: 'Será aplicada quando a rodada atual terminar' }, 'alteração pendente') : null,
+          f.rebusca_pendente ? el('span', { class: 'tag', title: 'Entra assim que a rodada atual terminar' }, 'rebusca pendente') : null),
         el('div', { class: 'art' }, f.artistas || '—'),
         f.fonte === 'youtube' && f.titulo_video ? el('div', { class: 'video' },
           [f.titulo_video !== f.titulo ? 'Vídeo: ' + f.titulo_video : null, f.canal ? 'canal ' + f.canal : null].filter(Boolean).join(' · ') + ' ',
@@ -383,11 +401,17 @@ function desenharTabela() {
     : el('div', { class: 'vazio' }, 'Nenhuma faixa neste filtro.'));
 }
 
+let ultimaChave = '';
 async function atualizar() {
   try {
     estado = await api('/api/estado');
     if (!selecionada && estado.playlists.length) selecionada = estado.playlists[0].pasta;
     detalhe = selecionada ? await api('/api/playlist?pasta=' + encodeURIComponent(selecionada)).catch(() => null) : null;
+    // Só redesenha quando algo mudou: redesenhar a cada 4 s engolia cliques no meio do redesenho.
+    const chave = JSON.stringify([estado, detalhe, selecionada, filtro], (k, v) =>
+      (k === 'agora' || k === 'verificado_em' || k === 'ultimo_ciclo') ? undefined : v);
+    if (chave === ultimaChave) return;
+    ultimaChave = chave;
     desenharTopo(); desenharLista();
     const ativo = document.activeElement;
     const digitando = ativo && ativo.type === 'search';

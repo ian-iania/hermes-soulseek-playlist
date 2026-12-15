@@ -60,6 +60,7 @@ def build_search_queries(track):
 
 
 EDIT_REQUEST_FILE = 'EDICOES.json'   # pedido de edição/exclusão do painel (ver edicoes.py)
+RETRY_REQUEST_FILE = 'REBUSCAR.json'  # pedido de "rebuscar agora" (ver retry_policy.py)
 
 
 def track_identity(track):
@@ -608,8 +609,9 @@ class Runner:
         return bool(check) and check() is False
 
     def stop_requested(self):
-        # Um pedido de edição/exclusão encerra a rodada para ser aplicado logo (com a trava).
-        return self.stopped or (self.root / 'PARAR').exists() or (self.root / EDIT_REQUEST_FILE).exists()
+        # Um pedido do painel (editar/excluir ou rebuscar agora) encerra a rodada para ser aplicado logo.
+        return (self.stopped or (self.root / 'PARAR').exists() or (self.root / EDIT_REQUEST_FILE).exists()
+                or (self.root / RETRY_REQUEST_FILE).exists())
 
     @staticmethod
     def active(record):

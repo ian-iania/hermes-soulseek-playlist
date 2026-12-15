@@ -231,3 +231,23 @@ class MatchingReadingTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class RetryRequestTests(unittest.TestCase):
+    def test_retry_request_ends_the_round_and_shows_as_pending(self):
+        import painel_estado
+        import retry_policy
+        with tempfile.TemporaryDirectory() as temp:
+            root = make(temp, [yt_track(1), yt_track(2)], {
+                '1': {'position': 1, 'source_id': 'vid00000001', 'status': 'notfound'},
+                '2': {'position': 2, 'source_id': 'vid00000002', 'status': 'pending'}})
+            batch = runner.Runner(root, [yt_track(1)], {})
+            self.assertFalse(batch.stop_requested())
+            retry_policy.request(root, 'todas')
+            self.assertTrue(batch.stop_requested())
+            state = painel_estado.playlist_state(root, 0)
+            self.assertTrue(state['rebusca_pendente'])
+            self.assertEqual([f['rebusca_pendente'] for f in state['faixas']], [True, False])
+            retry_policy.apply(root)
+            state = painel_estado.playlist_state(root, 0)
+            self.assertFalse(state['rebusca_pendente'] or any(f['rebusca_pendente'] for f in state['faixas']))

@@ -87,6 +87,9 @@ def playlist_state(root, now, worker=None):
     tracks, groups, requeued = [], Counter(), 0
     next_retry = None
     pending = edicoes.pending_positions(root)
+    retry_request = (_read(root / retry_policy.REQUEST_FILE, {}) or {}).get('positions')
+    retry_all = retry_request == 'todas'
+    retry_positions = set(retry_request) if isinstance(retry_request, list) else set()
     for track in catalog.get('tracks', []):
         if track.get('excluded'):
             continue  # excluída pelo usuário: some do painel e das contagens
@@ -114,6 +117,8 @@ def playlist_state(root, now, worker=None):
             'leitura': track.get('title_reading'), 'editada': bool(track.get('edited_by_user')),
             'leitura_invertida': candidate.get('reading') == 'alternate',
             'pendente': track['position'] in pending,
+            'rebusca_pendente': (retry_all and group in ('aguardando_rebusca', 'nao_encontrada', 'fila_parada'))
+                                or track['position'] in retry_positions,
             'pode_editar': edicoes.edit_blocker(track, record) is None, 'pode_excluir': True,
             'sem_perda': (record.get('lossless_copy') or {}).get('format'),
             'nome_alternativo': _alternative_label(track, candidate),
@@ -140,6 +145,7 @@ def playlist_state(root, now, worker=None):
         'indisponiveis': int(catalog.get('hidden_unavailable_count') or 0),
         'excluidas': sum(bool(t.get('excluded')) for t in catalog.get('tracks', [])),
         'entrega_mp3': (criteria.get('delivery') or {}).get('output_format') == 'mp3_320',
+        'rebusca_pendente': retry_request is not None,
         'destino': criteria.get('output_dir') or str(root / 'Prontas para Rekordbox'),
         'cortada': bool(catalog.get('truncated_by_embed_limit')),
         'total_publico': catalog.get('expected_count_from_public_playlist'),
