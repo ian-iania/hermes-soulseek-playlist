@@ -72,5 +72,14 @@ class ContaTests(unittest.TestCase):
         self.assertEqual(kwargs['cwd'], str(binary.parent))
 
 
+    def test_stop_kills_slskd_without_starting_it_again(self):
+        binary = Path(self.temp.name) / 'opt' / '0.26.2' / 'slskd'
+        binary.parent.mkdir(parents=True)
+        binary.write_text('')
+        calls = []
+        sc.stop(binary, run=lambda cmd, **k: calls.append(cmd), sleep=lambda s: None)
+        self.assertEqual(calls, [['pkill', '-f', str(binary)]])
+
+
 if __name__ == '__main__':
     unittest.main()

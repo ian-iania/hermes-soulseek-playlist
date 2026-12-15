@@ -246,6 +246,23 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
   </form>
 </dialog>
 
+<dialog id="dlg-liberar">
+  <form method="dialog" id="form-liberar">
+    <h3 style="margin:0 0 6px">Liberar o Soulseek para outro programa</h3>
+    <div class="ajuda">O Soulseek aceita uma conexão por conta. Isto desliga o slskd do app, e a conta fica livre para você entrar no SoulseekQt, no Nicotine+ ou em outro computador.</div>
+    <ul style="margin:8px 0;padding-left:18px">
+      <li>Downloads em andamento são interrompidos e retomam sozinhos quando você reconectar.</li>
+      <li>O app não reconecta sozinho enquanto estiver liberado.</li>
+      <li>Para voltar: feche o outro programa e clique em <strong>Reconectar o app</strong> no topo.</li>
+    </ul>
+    <div id="msg-liberar"></div>
+    <div class="acoes" style="justify-content:flex-end">
+      <button type="button" id="lib-cancelar">Cancelar</button>
+      <button type="submit" class="primary" id="lib-confirmar">Liberar Soulseek</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlg-conta">
   <form method="dialog">
     <h3 style="margin:0 0 4px">Conta Soulseek</h3>
@@ -317,12 +334,14 @@ async function api(path, body) {
 
 function desenharTopo() {
   const s = estado.slskd, pill = document.getElementById('slskd');
-  const [cor, texto] = !s.online ? ['var(--critical)', 'slskd fora do ar: abra o slskd'] :
+  const [cor, texto] = s.liberado ? ['var(--muted, #8a8a8a)', 'Soulseek liberado para outro programa'] : !s.online ? ['var(--critical)', 'slskd fora do ar: abra o slskd'] :
     !s.logado ? ['var(--warning)', !s.usuario ? 'Nenhuma conta Soulseek configurada' :
       (s.reconexao && s.reconexao.estado === 'tentando') ? `Reconectando "${s.usuario}" ao Soulseek…` :
       `Conta Soulseek "${s.usuario}" desconectada`] :
     ['var(--good)', 'Soulseek conectado' + (s.usuario ? ' como ' + s.usuario : '')];
   pill.replaceChildren(dot(cor), el('span', {}, texto));
+  if (s.liberado) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: reconectar }, 'Reconectar o app'));
+  if (s.online && s.logado && estado.worker) pill.append(el('button', { class: 'small', style: 'margin-left:6px', title: 'Solta a conta Soulseek para você usar em outro programa', onclick: abrirLiberar }, 'Liberar'));
   if (s.online && !s.logado && s.usuario) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: reconectar }, 'Reconectar'));
   if (s.online && !s.logado) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: abrirConta }, 'Configurar conta'));
   const w = document.getElementById('worker');
@@ -438,6 +457,8 @@ function desenharDetalhe() {
     avisos.push(el('div', { class: 'aviso' }, 'O Soulseek caiu (por exemplo, porque o Mac dormiu). O app está reconectando sozinho com a conta salva; não precisa fazer nada.'));
   else if (d.situacao !== 'nao_iniciada' && !estado.slskd.logado && rx && rx.estado === 'pausada')
     avisos.push(el('div', { class: 'aviso erro' }, rx.mensagem + ' ', el('a', { href: 'https://github.com/ian-iania/hermes-soulseek-playlist/blob/main/docs/PROBLEMAS.md', target: '_blank', rel: 'noopener noreferrer' }, 'Mais ajuda')));
+  else if (d.situacao !== 'nao_iniciada' && estado.slskd.liberado) avisos.push(el('div', { class: 'aviso' },
+    'O Soulseek está liberado para outro programa, então os downloads estão parados. Quando terminar lá, feche o outro programa e clique em "Reconectar o app" no topo do painel.'));
   else if (d.situacao !== 'nao_iniciada' && !estado.slskd.logado) avisos.push(el('div', { class: 'aviso erro' },
     'Os downloads estão parados porque o Soulseek não está conectado. Causa mais comum: a mesma conta aberta em outro programa Soulseek ou em outro computador. Feche o outro programa e clique em "Reconectar" no topo do painel. ',
     el('a', { href: 'https://github.com/ian-iania/hermes-soulseek-playlist/blob/main/docs/PROBLEMAS.md', target: '_blank', rel: 'noopener noreferrer' }, 'Mais ajuda')));
@@ -794,6 +815,16 @@ async function reconectar(ev) {
   try { await api('/api/reconectar', {}); setTimeout(atualizar, 8000); }
   catch (e) { if (botao) { botao.disabled = false; botao.textContent = 'Reconectar'; botao.title = e.message; } }
 }
+
+const dlgLib = document.getElementById('dlg-liberar'), msgLib = document.getElementById('msg-liberar');
+function abrirLiberar() { msgLib.replaceChildren(); document.getElementById('lib-confirmar').disabled = false; dlgLib.showModal(); }
+document.getElementById('lib-cancelar').onclick = () => dlgLib.close();
+document.getElementById('form-liberar').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const botao = document.getElementById('lib-confirmar'); botao.disabled = true;
+  try { await api('/api/liberar-soulseek', {}); dlgLib.close(); await atualizar(); setTimeout(atualizar, 4000); }
+  catch (e) { msgLib.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); botao.disabled = false; }
+});
 
 function abrirConta() {
   msgConta.replaceChildren();

@@ -92,6 +92,15 @@ def restart(binary=None, config=CONFIG, run=subprocess.run, popen=subprocess.Pop
               start_new_session=True)
 
 
+def stop(binary=None, run=subprocess.run, sleep=time.sleep):
+    """Para o slskd (e com ele a conexão com o Soulseek), sem subir de novo."""
+    binary = Path(binary) if binary else slskd_binary()
+    if binary is None:
+        raise ContaError('slskd não encontrado: rode o instalador.')
+    run(['pkill', '-f', str(binary)], check=False, capture_output=True)
+    sleep(2)
+
+
 def change(username, password, config=CONFIG, **restart_kwargs):
     saved = write_account(username, password, config)
     restart(config=config, **restart_kwargs)

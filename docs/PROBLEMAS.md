@@ -47,7 +47,7 @@ Se o painel estiver reconectando sozinho (veja acima), não é preciso fazer nad
 2. No topo do painel, clique em **Reconectar**. O slskd reinicia e, em até um minuto, o topo mostra **"Soulseek conectado"**.
 3. Se algumas faixas ficaram em **"Erro na busca"**, clique em **Rebuscar agora**.
 
-Para usar o SoulseekQt e este app ao mesmo tempo, crie uma conta para cada um.
+Para usar o SoulseekQt e este app ao mesmo tempo, crie uma conta para cada um. Para usar a mesma conta no outro programa por um tempo, clique em **Liberar** no topo do painel (o app desliga o slskd e não reconecta sozinho) e, depois, em **Reconectar o app**.
 
 Outras causas, menos comuns: VPN, rede de empresa ou faculdade que bloqueia o Soulseek, ou Wi-Fi instável. Teste em outra rede (por exemplo, o roteador do celular).
 

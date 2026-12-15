@@ -96,6 +96,7 @@ class Worker(threading.Thread):
         self.current, self.process, self.last_cycle, self.last_error = None, None, None, None
         self.last_run, self._api = {}, None
         self.slskd = {'online': False, 'logado': False, 'verificado_em': None}
+        self.liberado = False   # o usuário soltou a conta Soulseek de propósito (slskd desligado)
 
     def api(self):
         if self._api is None:
@@ -116,8 +117,21 @@ class Worker(threading.Thread):
                 state.update(online=True, logado=bool((application.get('server') or {}).get('isLoggedIn')))
             except runner.ApiError:
                 self._api = None  # a chave pode ter mudado; relê na próxima vez
+        if state['online'] and self.liberado:
+            self.liberado = False   # alguém religou o slskd (por exemplo, abrindo o app): voltou a usar a conta
         self.slskd = state
         return state
+
+    def liberar(self):
+        """Desliga o slskd para a conta poder ser usada em outro programa Soulseek."""
+        if self.process is not None:
+            raise ValueError('Há uma rodada de downloads em andamento. Clique em Pausar nas playlists, espere '
+                             'alguns segundos e tente de novo.')
+        self.conta.stop()
+        self.liberado = True
+        self._api = None
+        self.slskd = {'online': False, 'logado': False, 'verificado_em': now()}
+        self.wake.set()
 
     def run(self):
         while not self.stopping.is_set():
@@ -162,8 +176,8 @@ class Worker(threading.Thread):
 
     def reconectar_se_preciso(self, slskd):
         """Conta configurada, conta caída e música para buscar: pede a reconexão sozinho."""
-        if not slskd['online']:
-            return  # slskd fora do ar: quem o liga é o app Garimpo Digital
+        if self.liberado or not slskd['online']:
+            return  # liberado de propósito, ou slskd fora do ar: quem o liga é o app Garimpo Digital
         self.reconexao.observar(slskd['logado'], now())
         if slskd['logado'] or not self.conta.current_username():
             return
@@ -255,6 +269,7 @@ class Painel:
         slskd = dict(self.worker.refresh_slskd() if self.worker else {'online': False, 'logado': False})
         slskd['usuario'] = self.conta.current_username()
         slskd['reconexao'] = self.worker.reconexao.resumo(now()) if self.worker else None
+        slskd['liberado'] = bool(self.worker and self.worker.liberado)
         icones = {}
         for name in sorted(FONTE_ARQUIVOS):
             if (FONTES / name).is_file():
@@ -272,6 +287,7 @@ class Painel:
 
     def _slskd_mudou(self):
         if self.worker:
+            self.worker.liberado = False
             self.worker.reconexao.reset(now())  # o usuário agiu: recomeça o plano e desfaz a pausa
             self.worker._api = None
             self.worker.slskd['verificado_em'] = None  # reconsulta já no próximo pedido
@@ -292,6 +308,15 @@ class Painel:
                 raise ValueError(str(exc)) from None
             self._slskd_mudou()
             return {'ok': True, 'usuario': saved}
+        if path == '/api/liberar-soulseek':
+            if not self.worker:
+                raise ValueError('O painel está sem o processo de downloads; nada a liberar.')
+            try:
+                self.worker.liberar()
+            except (slskd_conta.ContaError, OSError) as exc:
+                raise ValueError(str(exc)) from None
+            log('Soulseek liberado pelo usuário: slskd desligado')
+            return {'ok': True}
         if path == '/api/reconectar':
             # Mesma conta, slskd reiniciado: usado depois de fechar outro programa Soulseek.
             try:
