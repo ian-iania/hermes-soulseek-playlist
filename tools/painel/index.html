@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Soulseek Playlist</title>
+<title>{{NOME}}</title>
 <link rel="icon" href="data:,">
 <style>
 :root {
   color-scheme: light;
   --bg: #f6f6f4; --surface: #ffffff; --line: #e4e4e0; --text: #191919; --muted: #666666;
-  --accent: #257de0; --accent-ink: #ffffff;
+  --accent: #257de0; --accent-ink: #ffffff; --help: #7a4fe0;
   --good: #0aac23; --progress: #257de0; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d; --skip: #b5b5b0;
   --warn-bg: #fff6df; --warn-ink: #6b4a00; --err-bg: #fdecec; --err-ink: #8a1f1f;
 }
@@ -17,7 +17,7 @@
   :root {
     color-scheme: dark;
     --bg: #111111; --surface: #191919; --line: #2c2c2c; --text: #efefef; --muted: #9c9c9c;
-    --accent: #338ced; --progress: #338ced; --skip: #5a5a5a;
+    --accent: #338ced; --progress: #338ced; --skip: #5a5a5a; --help: #8c68ee;
     --warn-bg: #3a2f10; --warn-ink: #f3d68a; --err-bg: #3a1717; --err-ink: #f2b0b0;
   }
 }
@@ -30,6 +30,8 @@ header h1 { font-size: 17px; margin: 0; font-weight: 600; }
 .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; display: inline-block; }
 .spacer { flex: 1; }
 button, .btn { font: inherit; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+button.help { background: var(--help); border-color: var(--help); color: #fff; font-weight: 600; }
+button.help:hover { filter: brightness(1.08); }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 button:disabled { opacity: .5; cursor: default; }
 button.small { padding: 2px 8px; font-size: 12px; }
@@ -72,6 +74,12 @@ td .art { color: var(--muted); font-size: 12.5px; }
 td.st { white-space: nowrap; }
 .volta { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); margin-left: 6px; color: var(--muted); }
 dialog { border: 1px solid var(--line); border-radius: 12px; padding: 20px; width: min(560px, 92vw); background: var(--surface); color: var(--text); }
+dialog.tela { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; margin: 0; padding: 0; border: 0; border-radius: 0; background: var(--bg); }
+.tela-topo { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.tela-corpo { height: calc(100vh - 62px); overflow-y: auto; }
+.ajuda-card { border: 2px solid var(--help); border-radius: 12px; padding: 14px; margin: 14px; background: var(--surface); }
+.ajuda-card p { margin: 0 0 8px; }
+.mais-ajuda { font-size: 12.5px; margin-left: 6px; color: var(--help); cursor: pointer; background: none; border: 0; padding: 0; font-weight: 600; }
 dialog::backdrop { background: rgba(0,0,0,.35); }
 dialog label { display: block; font-weight: 600; margin: 12px 0 4px; }
 dialog input { width: 100%; font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
@@ -100,13 +108,14 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
 </head>
 <body>
 <header>
-  <h1>Soulseek Playlist</h1>
+  <h1>{{NOME}}</h1>
   <span class="pill" id="slskd"><span class="dot"></span><span>Verificando o slskd…</span></span>
   <span class="pill" id="worker" hidden></span>
   <span class="spacer"></span>
   <a class="ajuda-link" href="https://github.com/ian-iania/hermes-soulseek-playlist/blob/main/docs/PROBLEMAS.md" target="_blank" rel="noopener noreferrer">Problemas?</a>
   <button id="catalogos" title="Nomes oficiais no Deezer, MusicBrainz e Discogs">Catálogos</button>
   <button id="conta">Conta Soulseek</button>
+  <button class="help" id="ajuda-abrir" title="Instruções, passo a passo e explicação de cada parte do app">? Como usar</button>
   <button class="primary" id="nova">+ Nova playlist</button>
 </header>
 <main>
@@ -117,7 +126,7 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
 <dialog id="dlg">
   <form method="dialog" id="form-nova">
     <h3 style="margin:0 0 4px">Nova playlist</h3>
-    <div class="ajuda">Cole o link de uma playlist do Spotify ou do YouTube. São lidas no máximo as 100 primeiras faixas. Do YouTube só se lê a lista de nomes; as músicas sempre vêm do Soulseek.</div>
+    <div class="ajuda">Cole o link de uma playlist do Spotify ou do YouTube. São lidas no máximo as 100 primeiras faixas. Do YouTube só se lê a lista de nomes; as músicas sempre vêm do Soulseek. <button type="button" class="mais-ajuda" data-ajuda="spotify">Como deve ser o link?</button></div>
     <div class="aviso"><strong>A playlist não pode ser privada.</strong> O app lê a lista sem login. No Spotify ela precisa estar pública ("…" → "Tornar pública"); no YouTube, pública ou não listada. Só precisa ficar assim durante a importação; depois pode voltar a privada.</div>
     <label for="link">Link da playlist <span id="fonte-detectada"></span></label>
     <input id="link" placeholder="open.spotify.com/playlist/…  ou  youtube.com/playlist?list=…" autocomplete="off" required>
@@ -162,6 +171,15 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
   </form>
 </dialog>
 
+<dialog id="dlg-ajuda" class="tela">
+  <div class="tela-topo">
+    <button type="button" id="ajuda-voltar" class="primary">← Voltar ao painel</button>
+    <strong>Como usar o {{NOME}}</strong>
+    <button type="button" id="ajuda-fechar" aria-label="Fechar">✕</button>
+  </div>
+  <div class="tela-corpo" id="ajuda-corpo"><div class="vazio">Carregando…</div></div>
+</dialog>
+
 <dialog id="dlg-iniciar">
   <form method="dialog" id="form-iniciar">
     <h3 style="margin:0 0 4px">Playlist importada: <span id="iniciar-nome"></span></h3>
@@ -193,7 +211,7 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
 <dialog id="dlg-catalogos">
   <form id="form-catalogos">
     <h3 style="margin:0 0 4px">Catálogos de música</h3>
-    <div class="ajuda">Quando uma faixa não é achada no Soulseek, o app procura o nome oficial dela no Deezer e no MusicBrainz (sem conta) e, com um token seu, no Discogs, o melhor para vinil e selos pequenos. Um nome só é usado se a faixa for achada no Soulseek com ele, e o arquivo pronto sai com o nome oficial.</div>
+    <div class="ajuda">Quando uma faixa não é achada no Soulseek, o app procura o nome oficial dela no Deezer e no MusicBrainz (sem conta) e, com um token seu, no Discogs, o melhor para vinil e selos pequenos. Um nome só é usado se a faixa for achada no Soulseek com ele, e o arquivo pronto sai com o nome oficial. <button type="button" class="mais-ajuda" data-ajuda="catalogos">Para que serve?</button></div>
     <div class="original" id="catalogos-status"></div>
     <label for="discogs-token">Token pessoal do Discogs</label>
     <input id="discogs-token" type="password" autocomplete="off" spellcheck="false" placeholder="Cole aqui o token">
@@ -291,7 +309,12 @@ function desenharTopo() {
 
 function desenharLista() {
   const nav = document.getElementById('lista');
-  if (!estado.playlists.length) { nav.replaceChildren(el('div', { class: 'vazio' }, 'Nenhuma playlist ainda.')); return; }
+  if (!estado.playlists.length) {
+    nav.replaceChildren(el('div', { class: 'ajuda-card' }, el('p', {}, el('strong', {}, 'Primeira vez aqui?')),
+      el('p', { class: 'ajuda' }, 'Veja em 2 minutos como importar uma playlist e o que cada parte do app faz.'),
+      el('button', { type: 'button', class: 'help', onclick: () => abrirAjuda() }, '? Como usar')));
+    return;
+  }
   nav.replaceChildren(...estado.playlists.map(p => el('button', { class: 'item' + (p.pasta === selecionada ? ' sel' : ''),
     onclick: () => { selecionada = p.pasta; filtro = 'todas'; ultimaChave = ''; atualizar(); } },
     el('span', { class: 'nome' }, fonteBadge(p.fonte), p.nome),
@@ -372,7 +395,8 @@ function desenharDetalhe() {
 
   const avisos = [];
   if (d.situacao === 'nao_iniciada') avisos.push(el('div', { class: 'aviso acao' },
-    'Esta playlist ainda não começou a baixar. Confira a lista abaixo (edite ou exclua o que não for música) e clique em "Iniciar downloads" para o app procurar e baixar as faixas.'));
+    'Esta playlist ainda não começou a baixar. Confira a lista abaixo (edite ou exclua o que não for música) e clique em "Iniciar downloads" para o app procurar e baixar as faixas. ',
+    el('button', { type: 'button', class: 'mais-ajuda', onclick: () => abrirAjuda('passos') }, 'Como funciona?')));
   if (d.cortada) avisos.push(el('div', { class: 'aviso' }, d.fonte === 'youtube'
     ? `O YouTube entrega os 100 primeiros vídeos da página: ${k.total} de ${d.total_publico} foram importados.`
     : `O Spotify só entrega as 100 primeiras faixas: ${k.total} de ${d.total_publico} foram importadas.`));
@@ -544,6 +568,40 @@ document.getElementById('importar').onclick = async () => {
   } catch (e) { msg.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); }
   finally { botao.disabled = false; }
 };
+// Ajuda: uma folha por cima do painel, na mesma aba. Fecha por botão, Esc ou pelo Voltar do navegador. ---
+const dlgAjuda = document.getElementById('dlg-ajuda'), corpoAjuda = document.getElementById('ajuda-corpo');
+let ajudaCarregada = false;
+async function carregarAjuda() {
+  if (ajudaCarregada) return;
+  const res = await fetch('/ajuda');
+  if (!res.ok) throw new Error('Não consegui carregar a ajuda.');
+  const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+  const estilo = document.createElement('style');
+  estilo.textContent = doc.querySelector('style').textContent;
+  document.head.append(estilo);
+  corpoAjuda.replaceChildren(document.adoptNode(doc.getElementById('aj')));
+  corpoAjuda.querySelectorAll('.aj-indice a, .aj a[href^="#"]').forEach(a => a.addEventListener('click', ev => {
+    ev.preventDefault(); irParaSecao(a.getAttribute('href').slice(1));
+  }));
+  ajudaCarregada = true;
+}
+function irParaSecao(id) {
+  const alvo = id && corpoAjuda.querySelector('#' + CSS.escape(id));
+  if (alvo) corpoAjuda.scrollTo({ top: alvo.offsetTop - 8 }); else corpoAjuda.scrollTo({ top: 0 });
+}
+async function abrirAjuda(secao) {
+  try { await carregarAjuda(); } catch (e) { alert(e.message); return; }
+  if (!dlgAjuda.open) { dlgAjuda.showModal(); history.pushState({ ajuda: true }, '', '#ajuda'); }
+  irParaSecao(secao);
+}
+function fecharAjuda() { if (history.state && history.state.ajuda) history.back(); else if (dlgAjuda.open) dlgAjuda.close(); }
+window.addEventListener('popstate', () => { if (dlgAjuda.open) dlgAjuda.close(); });
+dlgAjuda.addEventListener('cancel', ev => { ev.preventDefault(); fecharAjuda(); });
+document.getElementById('ajuda-voltar').onclick = fecharAjuda;
+document.getElementById('ajuda-fechar').onclick = fecharAjuda;
+document.getElementById('ajuda-abrir').onclick = () => abrirAjuda();
+document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('[data-ajuda]'); if (b) abrirAjuda(b.dataset.ajuda); });
+
 const dlgIniciar = document.getElementById('dlg-iniciar');
 function perguntarIniciar(r) {
   document.getElementById('iniciar-nome').textContent = r.nome || r.pasta;

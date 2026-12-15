@@ -112,6 +112,8 @@ Cada arquivo baixado é conferido pela sua "impressão digital" (SHA-256); se n�
 
 ## No dia a dia
 
+O botão roxo **? Como usar**, no topo do painel, abre um guia ilustrado dentro do próprio app: o fluxo completo, como preparar playlists do Spotify e do YouTube, o que são os catálogos, os formatos aceitos e o significado de cada estado. Ele fecha com **Voltar ao painel**, com a tecla Esc ou com o botão Voltar do navegador, e também fica disponível em `http://127.0.0.1:5031/ajuda`.
+
 1. Abra o app **Soulseek Playlist**: **Command + espaço**, digite `Soulseek Playlist` e aperte **Enter**.
 2. Clique em **+ Nova playlist**, cole o link da playlist do Spotify (no Spotify: **⋯** → **Compartilhar** → **Copiar link**) ou do YouTube (na playlist: **Compartilhar** → **Copiar**) e clique em **Escolher…** para escolher ou criar a pasta das músicas. O painel mostra de qual serviço é o link.
 3. Clique em **Importar**. Aparece um aviso dizendo que **nada foi baixado ainda**: clique em **Iniciar downloads** ali mesmo para começar, ou escolha "Conferir a lista primeiro". Nesse caso a playlist fica na barra da esquerda como "falta iniciar os downloads", com o botão azul **Iniciar downloads** no alto da página dela.
@@ -233,7 +235,7 @@ Versões fixadas: Python 3.12.16 ([python-build-standalone](https://github.com/a
 
 ```bash
 (cd app && python3 -m unittest -q)                                          # 206 testes
-(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 39 testes
+(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 42 testes
 ```
 
 Quatro testes usam o ffmpeg real (`SOULSEEK_FFMPEG`, a cópia em `~/.local/opt/soulseek-playlist`, o Homebrew ou o PATH). Os demais rodam sem rede e sem ffmpeg.

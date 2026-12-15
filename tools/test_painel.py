@@ -570,3 +570,47 @@ class PaginaTests(unittest.TestCase):
         for text in ('id="dlg-iniciar"', 'Nada foi baixado ainda', 'perguntarIniciar(r)', 'falta iniciar os downloads',
                      'ainda não começou a baixar'):
             self.assertIn(text, html)
+
+
+class AjudaTests(ServerFixture, unittest.TestCase):
+    def get(self, path):
+        conn = HTTPConnection('127.0.0.1', self.painel.port, timeout=5)
+        conn.request('GET', path, headers={'Host': f'127.0.0.1:{self.painel.port}'})
+        res = conn.getresponse()
+        return res.status, res.read().decode('utf-8')
+
+    def test_guide_is_served_with_the_product_name_everywhere(self):
+        for path in ('/ajuda', '/'):
+            status, html = self.get(path)
+            self.assertEqual(status, 200)
+            self.assertNotIn('{{NOME}}', html)
+            self.assertIn(painel.NOME_APP, html)
+        status, html = self.get('/ajuda')
+        for section in ('visao', 'passos', 'spotify', 'youtube', 'catalogos', 'formatos', 'estados', 'soulseek', 'duvidas'):
+            self.assertIn(f'id="{section}"', html)
+            self.assertIn(f'href="#{section}"', html)
+
+    def test_panel_has_the_help_button_overlay_and_first_time_card(self):
+        html = (Path(__file__).parent / 'painel' / 'index.html').read_text(encoding='utf-8')
+        for text in ('id="ajuda-abrir"', 'id="dlg-ajuda"', '← Voltar ao painel', "history.pushState({ ajuda: true }", "'popstate'",
+                     'Primeira vez aqui?', 'data-ajuda="catalogos"'):
+            self.assertIn(text, html)
+
+    def test_numbers_in_the_guide_match_the_code(self):
+        import youtube_import
+        import retry_policy
+        import runner
+        here = Path(__file__).resolve().parent   # no repositório o modelo fica em ../templates; instalado, em tools/templates
+        template_file = next(f for f in (here / 'templates' / 'criterios_busca.json', here.parent / 'templates' / 'criterios_busca.json') if f.is_file())
+        template = json.loads(template_file.read_text())
+        html = painel.render_page(painel.AJUDA).decode('utf-8')
+        self.assertIn(f'{youtube_import.PAGE_LIMIT} primeiras', html)
+        self.assertIn(f'{youtube_import.PAGE_LIMIT} primeiros', html)
+        self.assertIn(f'{youtube_import.UPLOAD_TOLERANCE_MS // 1000} s', html)
+        self.assertIn(f'{youtube_import.TOPIC_TOLERANCE_MS // 1000} s', html)
+        self.assertIn(f'{youtube_import.LONG_VIDEO_MS // 60000} min', html)
+        self.assertIn(f'{template["trocar_fila_parada_minutos"]} minutos', html)
+        self.assertIn(f'{runner.STALLED_USER_SECONDS // 3600} horas', html)
+        self.assertIn(f'{retry_policy.WINDOW_SECONDS // 86400} dias', html)
+        self.assertIn('30 min, 1 h, 2 h, 4 h e depois a cada 6 h', html)
+        self.assertEqual([s // 60 for s in retry_policy.SCHEDULE_SECONDS], [30, 60, 120, 240, 360])

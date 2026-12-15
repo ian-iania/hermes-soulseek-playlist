@@ -43,6 +43,13 @@ MIN_GAP_SECONDS = 30          # intervalo mínimo entre duas execuções da mesm
 SLSKD_CHECK_SECONDS = 20
 MAX_BODY = 64 * 1024
 INDEX = HERE / 'painel' / 'index.html'
+AJUDA = HERE / 'painel' / 'ajuda.html'
+# Nome mostrado ao usuário (título, cabeçalho, guia). Trocar aqui muda tudo; as pastas e o instalador não dependem dele.
+NOME_APP = 'Soulseek Playlist'
+
+
+def render_page(path):
+    return path.read_text(encoding='utf-8').replace('{{NOME}}', NOME_APP).encode('utf-8')
 # Ícones das fontes: opcionais. Quem quiser os ícones oficiais coloca os arquivos
 # (baixados das páginas de marca do Spotify e do YouTube) em painel/fontes/.
 FONTES = HERE / 'painel' / 'fontes'
@@ -430,7 +437,9 @@ def make_handler(painel):
             url = urlparse(self.path)
             try:
                 if url.path in ('/', '/index.html'):
-                    self.send(200, INDEX.read_bytes(), 'text/html; charset=utf-8')
+                    self.send(200, render_page(INDEX), 'text/html; charset=utf-8')
+                elif url.path in ('/ajuda', '/ajuda.html'):
+                    self.send(200, render_page(AJUDA), 'text/html; charset=utf-8')
                 elif url.path == '/api/estado':
                     self.send(200, painel.estado())
                 elif url.path.startswith('/fontes/') and url.path[len('/fontes/'):] in FONTE_ARQUIVOS:
