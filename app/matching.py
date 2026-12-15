@@ -54,8 +54,32 @@ def alternate_track(track):
                 artists_display=alternate.get('artists_display') or '', alternate_reading=None)
 
 
+_VERSION_WORDS = re.compile(r'\b(?:remix|rmx|mix|edit|version|dub|rework|live|extended|radio|vip|'
+                            r'instrumental|acapella|bootleg|remaster(?:ed)?|reprise|cut)\b', re.I)
+_SCENE_TAG = re.compile(r'-(?:\([a-z0-9-]{2,16}\)|[a-z0-9]{2,8})$', re.I)
+
+
+def strip_filename_noise(stem):
+    """Tira do nome do arquivo o que não é título nem versão: [site ou selo],
+    (320kbps), endereço de site e o sufixo de grupo dos nomes "de cena"
+    (01-artista-titulo-web-2026-grp). Colchete com marcador de versão fica."""
+    value = re.sub(r'\[([^\]]*)\]', lambda m: m.group(0) if _VERSION_WORDS.search(m.group(1)) else ' ', stem)
+    value = re.sub(r'\(\s*\d{2,3}\s*kbps\s*\)', ' ', value, flags=re.I)
+    value = re.sub(r'\(?\b(?:www\.)?[a-z0-9-]+\.(?:com|org|net|info|biz|ru|pl|de|fr|br|io|me|co|cc|to)\b\)?', ' ',
+                   value, flags=re.I)
+    value = value.strip()
+    if ' ' not in value and ('_' in value or '--' in value):   # nome de cena: campos separados por "-"
+        for _ in range(6):
+            stripped = _SCENE_TAG.sub('', value)
+            if stripped == value or '-' not in stripped:
+                break
+            value = stripped
+    return value
+
+
 def _filename_title(filename):
     stem = re.split(r'[\\/]', filename)[-1].rsplit('.', 1)[0]
+    stem = strip_filename_noise(stem)
     stem = re.sub(r'^\d{1,3}\s*[-.)]\s*', '', stem)
     return _title(stem)
 

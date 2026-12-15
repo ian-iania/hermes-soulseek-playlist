@@ -99,6 +99,7 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
   <span class="pill" id="worker" hidden></span>
   <span class="spacer"></span>
   <a class="ajuda-link" href="https://github.com/ian-iania/hermes-soulseek-playlist/blob/main/docs/PROBLEMAS.md" target="_blank" rel="noopener noreferrer">Problemas?</a>
+  <button id="catalogos" title="Nomes oficiais no Deezer, MusicBrainz e Discogs">Catálogos</button>
   <button id="conta">Conta Soulseek</button>
   <button class="primary" id="nova">+ Nova playlist</button>
 </header>
@@ -161,6 +162,25 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
     <div class="acoes" style="justify-content:flex-end">
       <button type="button" id="excluir-cancelar">Cancelar</button>
       <button type="submit" class="primary perigo" id="excluir-confirmar" disabled>Excluir</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-catalogos">
+  <form id="form-catalogos">
+    <h3 style="margin:0 0 4px">Catálogos de música</h3>
+    <div class="ajuda">Quando uma faixa não é achada no Soulseek, o app procura o nome oficial dela no Deezer e no MusicBrainz (sem conta) e, com um token seu, no Discogs, o melhor para vinil e selos pequenos. Um nome só é usado se a faixa for achada no Soulseek com ele, e o arquivo pronto sai com o nome oficial.</div>
+    <div class="original" id="catalogos-status"></div>
+    <label for="discogs-token">Token pessoal do Discogs</label>
+    <input id="discogs-token" type="password" autocomplete="off" spellcheck="false" placeholder="Cole aqui o token">
+    <div class="ajuda">No Discogs: <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener noreferrer">Settings → Developers</a> → <em>Generate new token</em>. O token fica só neste Mac, num arquivo que só o seu usuário lê, e não aparece de novo no painel.</div>
+    <div id="msg-catalogos"></div>
+    <div class="acoes" style="justify-content:space-between">
+      <button type="button" class="perigo" id="catalogos-remover" hidden>Remover token</button>
+      <span style="margin-left:auto">
+        <button type="button" id="catalogos-cancelar">Fechar</button>
+        <button type="submit" class="primary" id="catalogos-salvar">Salvar e conferir</button>
+      </span>
     </div>
   </form>
 </dialog>
@@ -314,7 +334,9 @@ function desenharDetalhe() {
 
   box.replaceChildren(
     el('div', { class: 'titulo' }, fonteBadge(d.fonte), el('h2', {}, d.nome), el('span', { class: 'pill' }, SITUACAO[d.situacao]),
-      d.excluidas ? el('span', { class: 'tag', title: 'Faixas excluídas não aparecem na lista' }, d.excluidas + ' excluída(s)') : null),
+      d.excluidas ? el('span', { class: 'tag', title: 'Faixas excluídas não aparecem na lista' }, d.excluidas + ' excluída(s)') : null,
+      d.entrega_mp3 ? el('span', { class: 'tag', title: 'Fonte sem perda (WAV, FLAC, AIFF, ALAC) é convertida para MP3 320; o original fica na pasta Sem perda' }, 'saída MP3 320') : null,
+      d.faixas.some(f => f.sem_perda) ? el('span', { class: 'tag', title: 'Originais na subpasta Sem perda da pasta das prontas' }, d.faixas.filter(f => f.sem_perda).length + ' também sem perda') : null),
     el('div', { class: 'destino' }, 'Faixas prontas em: ' + d.destino),
     ...avisos, el('div', { class: 'acoes' }, ...botoes), tiles, barra, legenda, filtros, el('div', { id: 'tabela' }));
   desenharTabela();
@@ -327,6 +349,8 @@ function detalheFaixa(f) {
   if (f.proxima_busca) partes.push('nova busca ' + hora(f.proxima_busca));
   if (f.arquivo) partes.push(f.arquivo);
   if (f.leitura_invertida) partes.push('achada com artista e título invertidos');
+  if (f.nome_alternativo) partes.push('achada como: ' + f.nome_alternativo);
+  if (f.sem_perda) partes.push('também em ' + f.sem_perda + ' (pasta Sem perda)');
   return partes.join(' · ');
 }
 
@@ -462,6 +486,40 @@ document.getElementById('form-excluir').addEventListener('submit', async ev => {
     await atualizar();
   } catch (e) { msgExcluir.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); botaoExcluir.disabled = !palavraOk(); }
 });
+
+// Catálogos (token do Discogs) -----------------------------------------------
+const dlgCat = document.getElementById('dlg-catalogos'), msgCat = document.getElementById('msg-catalogos');
+function statusCatalogos() {
+  const c = (estado && estado.catalogos) || {};
+  document.getElementById('catalogos-status').replaceChildren(dot(c.discogs ? 'var(--good)' : 'var(--skip)'), ' ',
+    c.discogs ? 'Discogs conectado' + (c.discogs_usuario ? ' como ' + c.discogs_usuario : '') + '. Deezer e MusicBrainz sempre ativos.'
+              : 'Discogs não configurado. Deezer e MusicBrainz já funcionam sem conta.');
+  document.getElementById('catalogos-remover').hidden = !c.discogs;
+}
+document.getElementById('catalogos').onclick = () => {
+  msgCat.replaceChildren(); document.getElementById('discogs-token').value = '';
+  statusCatalogos(); dlgCat.showModal(); document.getElementById('discogs-token').focus();
+};
+document.getElementById('catalogos-cancelar').onclick = () => dlgCat.close();
+document.getElementById('form-catalogos').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const campo = document.getElementById('discogs-token'), token = campo.value.trim();
+  if (!token) { msgCat.replaceChildren(el('div', { class: 'aviso erro' }, 'Cole o token do Discogs.')); return; }
+  const botao = document.getElementById('catalogos-salvar'); botao.disabled = true;
+  msgCat.replaceChildren(el('div', { class: 'ajuda' }, 'Conferindo o token no Discogs…'));
+  try {
+    const r = await api('/api/catalogos', { discogs_token: token });
+    campo.value = '';
+    await atualizar(); statusCatalogos();
+    msgCat.replaceChildren(el('div', { class: 'aviso' }, 'Token salvo' + (r.discogs_usuario ? ' (conta ' + r.discogs_usuario + ')' : '') + '.'));
+  } catch (e) { msgCat.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); }
+  finally { botao.disabled = false; }
+});
+document.getElementById('catalogos-remover').onclick = async () => {
+  try { await api('/api/catalogos', { remover: true }); await atualizar(); statusCatalogos();
+    msgCat.replaceChildren(el('div', { class: 'aviso' }, 'Token removido deste Mac.')); }
+  catch (e) { msgCat.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); }
+};
 
 const dlgConta = document.getElementById('dlg-conta'), msgConta = document.getElementById('msg-conta');
 async function reconectar(ev) {

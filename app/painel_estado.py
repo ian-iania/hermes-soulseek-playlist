@@ -61,6 +61,18 @@ def _read(path, default):
         return default
 
 
+def _alternative_label(track, candidate):
+    """'Artista - Título (Deezer)' quando a faixa foi achada pelo nome de um catálogo."""
+    if candidate.get('reading') != 'alternativa':
+        return None
+    alternatives = track.get('alternativas') or []
+    index = candidate.get('alternativa')
+    if not isinstance(index, int) or not 0 <= index < len(alternatives):
+        return None
+    alt = alternatives[index]
+    return f"{alt.get('artists_display') or ''} - {alt.get('title') or ''} ({alt.get('fonte') or 'catálogo'})"
+
+
 def is_playlist(path):
     path = Path(path)
     return (path / 'playlist.json').is_file() and (path / 'criterios_busca.json').is_file()
@@ -103,6 +115,8 @@ def playlist_state(root, now, worker=None):
             'leitura_invertida': candidate.get('reading') == 'alternate',
             'pendente': track['position'] in pending,
             'pode_editar': edicoes.edit_blocker(track, record) is None, 'pode_excluir': True,
+            'sem_perda': (record.get('lossless_copy') or {}).get('format'),
+            'nome_alternativo': _alternative_label(track, candidate),
             'arquivo': Path(record['final_path']).name if record.get('final_path') else None,
             'pode_rebuscar': group in ('aguardando_rebusca', 'nao_encontrada') or
                              (group in ('na_fila', 'fila_parada') and not record.get('bytes_transferred')
@@ -125,6 +139,7 @@ def playlist_state(root, now, worker=None):
         'fonte': catalog.get('source') or 'spotify',
         'indisponiveis': int(catalog.get('hidden_unavailable_count') or 0),
         'excluidas': sum(bool(t.get('excluded')) for t in catalog.get('tracks', [])),
+        'entrega_mp3': (criteria.get('delivery') or {}).get('output_format') == 'mp3_320',
         'destino': criteria.get('output_dir') or str(root / 'Prontas para Rekordbox'),
         'cortada': bool(catalog.get('truncated_by_embed_limit')),
         'total_publico': catalog.get('expected_count_from_public_playlist'),

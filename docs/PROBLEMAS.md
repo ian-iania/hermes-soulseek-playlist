@@ -146,6 +146,10 @@ Alguns vídeos vêm como "Título - Artista". O app testa as duas leituras com o
 
 O app parou para não importar a lista pela metade (leu menos vídeos do que o YouTube anuncia). Avise quem mantém o projeto e, depois da correção, atualize colando de novo a linha de instalação.
 
+### Faixa "não encontrada" mesmo existindo no YouTube
+
+As causas mais comuns, em ordem: o Soulseek só tem a música em MP3 abaixo de 320 (recusado de propósito); existe outra versão com outra duração (radio edit; recusada de propósito); o nome no vídeo é diferente do oficial. Para o último caso o app procura o nome oficial no Deezer, no MusicBrainz e, com token, no Discogs (botão **Catálogos**). Se ainda assim não achar, use **Editar** com o nome que aparece no Discogs ou no Beatport.
+
 ---
 
 ## Editar e excluir faixas

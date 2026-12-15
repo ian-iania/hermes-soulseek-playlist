@@ -25,6 +25,7 @@ for candidate in (HERE / 'canonical-app', HERE.parent / 'app'):
         break
 
 import edicoes  # noqa: E402
+import nomes_alternativos  # noqa: E402
 import painel_estado  # noqa: E402
 import playlist_import  # noqa: E402
 import reconexao  # noqa: E402
@@ -211,8 +212,10 @@ def choose_folder(initial=None, run=subprocess.run):
 
 
 class Painel:
-    def __init__(self, base, worker, port=PORT, chooser=choose_folder, opener=None, importer=None, conta=None):
+    def __init__(self, base, worker, port=PORT, chooser=choose_folder, opener=None, importer=None, conta=None,
+                 catalogos_path=None, catalogos_opener=None):
         self.base, self.worker, self.port = Path(base).expanduser(), worker, port
+        self.catalogos_path, self.catalogos_opener = catalogos_path, catalogos_opener
         self.chooser, self.importer = chooser, importer or playlist_import.create_project
         self.conta = conta or slskd_conta
         self.opener = opener or (lambda path: subprocess.run(['open', str(path)], check=False))
@@ -238,7 +241,10 @@ class Painel:
         for name in sorted(FONTE_ARQUIVOS):
             if (FONTES / name).is_file():
                 icones.setdefault(name.rsplit('.', 1)[0], name)
+        config = nomes_alternativos.load_config(self.catalogos_path)
+        catalogos = {'discogs': bool(config['discogs_token']), 'discogs_usuario': config.get('discogs_usuario')}
         return {'base': str(self.base), 'slskd': slskd, 'playlists': summaries, 'agora': now(), 'icones_fonte': icones,
+                'catalogos': catalogos,
                 'worker': {'atual': current, 'ultimo_ciclo': self.worker.last_cycle if self.worker else None,
                            'ultimo_erro': self.worker.last_error if self.worker else None}}
 
@@ -272,6 +278,8 @@ class Painel:
                 raise ValueError(str(exc)) from None
             self._slskd_mudou()
             return {'ok': True}
+        if path == '/api/catalogos':
+            return self.catalogos(body)
         if path == '/api/escolher-pasta':
             chosen = self.chooser(body.get('inicial') or str(Path.home() / 'Music'))
             return {'caminho': chosen, 'cancelado': chosen is None}
@@ -304,6 +312,25 @@ class Painel:
             self.worker.wake.set()
         return {'ok': True}
 
+
+    def catalogos(self, body):
+        """Token do Discogs: confere no próprio Discogs e grava só no Mac (chmod 600).
+        Nunca é devolvido por esta API."""
+        if body.get('remover') is True:
+            nomes_alternativos.save_config(None, path=self.catalogos_path)
+            return {'ok': True, 'discogs': False}
+        token = body.get('discogs_token')
+        if not isinstance(token, str) or not 20 <= len(token.strip()) <= 100 or any(c.isspace() for c in token.strip()):
+            raise ValueError('Token inválido: cole o "personal access token" do Discogs (Settings → Developers).')
+        token = token.strip()
+        try:
+            usuario = nomes_alternativos.discogs_identity(token, self.catalogos_opener)
+        except Exception as exc:
+            if getattr(exc, 'code', None) in (401, 403):
+                raise ValueError('O Discogs recusou este token. Confira se copiou o token inteiro.') from None
+            raise ValueError('Não consegui falar com o Discogs agora (' + type(exc).__name__ + '). Tente de novo.') from None
+        nomes_alternativos.save_config(token, usuario, path=self.catalogos_path)
+        return {'ok': True, 'discogs': True, 'discogs_usuario': usuario}
 
     def editar_ou_excluir(self, root, path, body):
         position = body.get('posicao')

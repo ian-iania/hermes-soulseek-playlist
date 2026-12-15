@@ -21,6 +21,7 @@ O sistema tem quatro camadas. Só as três primeiras são necessárias para baix
 | `playlist_import.py` | Parte comum da importação: escolhe a fonte pelo link e cria a pasta da playlist com as travas de download desligadas |
 | `spotify_import.py` | Lê a página pública de embed do Spotify (até 100 faixas) e a página da playlist (total real) |
 | `youtube_import.py` | Lê a página pública da playlist do YouTube (até 100 vídeos). RegEx só para achar o JSON `ytInitialData`; os vídeos são achados por varredura tolerante (id de 11 caracteres + título), qualquer que seja o nome do bloco; confere a quantidade com o "N videos" do cabeçalho e para se não bater. Separa "Artista - Título" com regras conservadoras; o resto vai para revisão |
+| `nomes_alternativos.py` | Para faixas não achadas (só com os critérios novos): buscas de reserva (sem pontuação, título curto, 2º artista) e nomes oficiais de catálogo (Deezer, MusicBrainz e, com token, Discogs) filtrados por artista, título e duração; cada nome só é usado se for achado no Soulseek e aceito pelo matching. Token do Discogs em `~/Library/Application Support/soulseek-playlist/catalogos.json` (chmod 600), nunca devolvido pelo painel |
 | `edicoes.py` | Editar (novo artista/título, faixa volta para a busca, buscas antigas arquivadas) e excluir (faixa marcada como excluída, posições mantidas) a partir de pedidos em `EDICOES.json`, aplicados com o lock da playlist |
 | `retry_policy.py` | Agenda a re-busca (30 min, 1 h, 2 h, 4 h, depois 6 h, por 7 dias), cancela filas remotas paradas há 6 h e atende pedidos de "rebuscar agora"; mexe no estado só com o lock da playlist |
 | `painel_estado.py` | Traduz os status técnicos nos grupos e indicadores do painel |
@@ -61,6 +62,12 @@ flowchart LR
 - **Estado seguro.** Escrita atômica (arquivo temporário + `fsync` + `os.replace`) e `flock` impedem JSON corrompido e dois runners na mesma playlist. A intenção de enfileirar é gravada antes do pedido à API, para a retomada não duplicar downloads.
 - **Recusa o desconhecido.** Extensão e bitrate anunciados não provam qualidade: o codec real é conferido depois do download, e todo frame do MP3 é verificado.
 - **Testável sem rede.** O transporte da API é injetável; os testes não falam com o slskd.
+
+## Critérios das playlists novas
+
+O modelo `templates/criterios_busca.json` passou a aceitar WAV, FLAC, AIFF, ALAC e MP3 320 (nessa ordem de preferência; MP3 abaixo de 320 continua recusado) e a entregar sempre MP3 320 (`delivery.output_format: "mp3_320"`): fonte sem perda é convertida com `libmp3lame` a 320 kbps CBR, conferida quadro a quadro, e o original vai para `Sem perda/`. `buscas_extras` e `nomes_alternativos` ligam as buscas a mais. Playlists com critérios antigos (sem essas chaves) seguem exatamente como antes.
+
+O nome do arquivo achado também ficou mais tolerante: `[site ou selo]`, `(320kbps)`, endereço de site e o sufixo de grupo de nomes "de cena" (`01-artista-titulo-web-2026-grp`) são ignorados; colchetes ou parênteses com marcador de versão (Remix, Edit, Extended…) continuam valendo.
 
 ## Identidade das faixas
 

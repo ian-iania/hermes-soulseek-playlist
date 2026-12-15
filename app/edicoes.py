@@ -119,6 +119,8 @@ def _edit(track, record, root, now, op):
                  artists_display=', '.join(names), search_query=names[0] + ' ' + op['title'],
                  version_requires_review=False, review_reason=None, alternate_reading=None,
                  title_reading='editado', edited_by_user=True)
+    track.pop('alternativas', None)               # nomes de catálogo eram do nome antigo
+    track.pop('alternativas_consultadas_em', None)
     if record is not None:
         retries = int(record.get('retry_count') or 0)
         retry_policy.reset(record, root, now, 'manual_edicao')   # arquiva buscas antigas e volta para a busca

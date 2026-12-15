@@ -379,6 +379,47 @@ class EdicaoServerTests(ServerFixture, unittest.TestCase):
                 icons.rmdir()
 
 
+
+class CatalogosServerTests(ServerFixture, unittest.TestCase):
+    TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd'
+
+    def setUp(self):
+        super().setUp()
+        import io
+        from urllib.error import HTTPError
+        self.config = self.base / 'catalogos.json'
+        self.painel.catalogos_path = self.config
+
+        def opener(request, timeout=None):
+            if request.get_header('Authorization') != 'Discogs token=' + self.TOKEN:
+                raise HTTPError(request.full_url, 401, 'Unauthorized', {}, None)
+            return io.BytesIO(json.dumps({'username': 'persival'}).encode())
+        self.painel.catalogos_opener = opener
+
+    def test_token_is_checked_saved_privately_and_never_returned(self):
+        self.assertEqual(self.call('GET', '/api/estado')[1]['catalogos'], {'discogs': False, 'discogs_usuario': None})
+        status, result = self.call('POST', '/api/catalogos', {'discogs_token': '  ' + self.TOKEN + ' '})
+        self.assertEqual((status, result), (200, {'ok': True, 'discogs': True, 'discogs_usuario': 'persival'}))
+        self.assertEqual(oct(self.config.stat().st_mode & 0o777), '0o600')
+        estado = self.call('GET', '/api/estado')[1]
+        self.assertEqual(estado['catalogos'], {'discogs': True, 'discogs_usuario': 'persival'})
+        self.assertNotIn(self.TOKEN, json.dumps(estado))
+        self.assertEqual(self.call('POST', '/api/catalogos', {'remover': True})[1], {'ok': True, 'discogs': False})
+        self.assertFalse(self.config.exists())
+
+    def test_wrong_or_malformed_token_is_refused_and_nothing_is_saved(self):
+        status, result = self.call('POST', '/api/catalogos', {'discogs_token': 'Z' * 40})
+        self.assertEqual(status, 400)
+        self.assertIn('recusou', result['erro'])
+        for bad in ('', 'curto', 'com espaço ' * 4, None, 123):
+            self.assertEqual(self.call('POST', '/api/catalogos', {'discogs_token': bad})[0], 400)
+        self.assertFalse(self.config.exists())
+
+    def test_page_has_the_catalog_dialog(self):
+        page = (Path(painel.__file__).parent / 'painel' / 'index.html').read_text(encoding='utf-8')
+        self.assertIn('id="dlg-catalogos"', page)
+        self.assertIn('type="password"', page)
+
 class WorkerEdicaoTests(WorkerFixture, unittest.TestCase):
     def test_worker_applies_pending_edits_even_on_playlists_not_started(self):
         with tempfile.TemporaryDirectory() as temp:

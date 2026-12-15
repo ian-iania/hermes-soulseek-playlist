@@ -137,6 +137,10 @@ O nome e a senha ficam salvos no Mac depois da primeira conexão. Se a conexão 
 
 **Como funciona com o YouTube?** Do YouTube o app só lê a lista: o título de cada vídeo vira artista e título ("Artista - Título [CAT001]" vira "Artista" e "Título"), e a música é procurada no Soulseek, como as do Spotify. Canais oficiais ("Artista - Topic") entram direto; títulos que não seguem o padrão "Artista - Título" vão para **Revisar**. A playlist pode ser pública ou não listada. Vídeos indisponíveis no Brasil (removidos ou bloqueados) ficam de fora, e o painel avisa quantos. Como a duração de um vídeo comum pode diferir alguns segundos da faixa (vinil, introdução), o app aceita até 15 s de diferença nesses vídeos (6 s no Spotify e nos canais oficiais). Se o arquivo achado estiver como "Título - Artista", o app também reconhece.
 
+**E quando uma música não é achada?** Nas playlists novas, o app tenta mais: busca de novo sem a pontuação que atrapalha ("Hello?Repeat", "L'il"), com o título curto e com o segundo artista; depois procura o nome oficial da faixa no Deezer e no MusicBrainz (sem conta) e, se você colar um token em **Catálogos**, no Discogs. Um nome só é usado se a faixa for achada no Soulseek com ele, e o arquivo sai com o nome oficial; o painel mostra "achada como …".
+
+**Em que formato as músicas ficam prontas?** Nas playlists novas, sempre em **MP3 320**. O app aceita arquivos sem perda (WAV, FLAC, AIFF, ALAC) e MP3 320; nunca MP3 abaixo de 320. Quando o arquivo achado é sem perda, ele vira MP3 320 (conferido quadro a quadro) e o original fica também na subpasta **Sem perda**, e o painel avisa ("também em FLAC"). Playlists criadas antes continuam como estavam (WAV).
+
 **Precisa de Spotify Premium?** Não. A playlist só precisa ser **pública**, ao menos durante a importação: o app lê a lista sem login e não enxerga playlists privadas. Depois de importada, ela pode voltar a privada. O Spotify entrega no máximo as 100 primeiras músicas; o painel avisa quando a lista é maior.
 
 **Funciona em Mac com processador Intel?** Não, só com chip Apple (M1 ou mais novo).
@@ -215,8 +219,8 @@ Versões fixadas: Python 3.12.16 ([python-build-standalone](https://github.com/a
 ### Testes
 
 ```bash
-(cd app && python3 -m unittest -q)                                          # 144 testes
-(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 26 testes
+(cd app && python3 -m unittest -q)                                          # 160 testes
+(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 29 testes
 ```
 
 Quatro testes usam o ffmpeg real (`SOULSEEK_FFMPEG`, a cópia em `~/.local/opt/soulseek-playlist`, o Homebrew ou o PATH). Os demais rodam sem rede e sem ffmpeg.
