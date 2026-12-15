@@ -150,20 +150,25 @@ def build_catalog(entity, playlist_id, song_count, source_url, now):
     }
 
 
+def fetch_catalog(link, opener=None, now=None):
+    """Lê a playlist pelo link: (catálogo, dados brutos para originais/)."""
+    playlist_id = parse_playlist_id(link)
+    embed_page = fetch_text(EMBED_URL.format(id=playlist_id), opener)
+    entity = parse_embed(embed_page)
+    song_count = fetch_song_count(playlist_id, opener)
+    now = now or datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+    return build_catalog(entity, playlist_id, song_count, str(link).strip(), now), {'spotify_embed.json': entity}
+
+
 def create_project(base, link, destination, opener=None, now=None, app_source=None, template=None):
     """Cria <base>/<nome>/ e devolve um resumo. Downloads começam desligados."""
     try:
         playlist_import.check_destination(destination)
     except playlist_import.ImportacaoError as exc:
         raise SpotifyImportError(str(exc)) from None
-    playlist_id = parse_playlist_id(link)
-    embed_page = fetch_text(EMBED_URL.format(id=playlist_id), opener)
-    entity = parse_embed(embed_page)
-    song_count = fetch_song_count(playlist_id, opener)
-    now = now or datetime.datetime.now().astimezone().isoformat(timespec='seconds')
-    catalog = build_catalog(entity, playlist_id, song_count, str(link).strip(), now)
+    catalog, originals = fetch_catalog(link, opener, now)
     try:
-        return playlist_import.write_project(base, catalog, {'spotify_embed.json': entity}, destination,
+        return playlist_import.write_project(base, catalog, originals, destination,
                                              app_source=app_source, template=template)
     except playlist_import.ImportacaoError as exc:
         raise SpotifyImportError(str(exc)) from None

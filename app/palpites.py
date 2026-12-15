@@ -44,6 +44,7 @@ def _read(path, default):
 def eligible(track):
     return (track.get('source') == 'youtube' and bool(track.get('version_requires_review'))
             and track.get('review_reason') in REASONS and not track.get('excluded')
+            and not track.get('removed_from_source')
             and not track.get('edited_by_user'))
 
 

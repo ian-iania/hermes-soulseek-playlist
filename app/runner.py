@@ -512,7 +512,7 @@ class Runner:
             field, value = track_identity(t)
             records[str(t['position'])] = {
                 'position': t['position'], field: value,
-                'status': ('skipped_by_user' if t.get('excluded') else
+                'status': ('skipped_by_user' if t.get('excluded') or t.get('removed_from_source') else
                            'needs_review' if t.get('version_requires_review') else 'dry_run')}
         if not download:
             selected_positions = {int(track['position']) for track in selected}
@@ -554,9 +554,9 @@ class Runner:
             if self.stop_requested():
                 break
             record = records[str(track['position'])]
-            if track.get('excluded'):  # excluída pelo usuário no painel
+            if track.get('excluded') or track.get('removed_from_source'):  # excluída no painel / saiu da playlist
                 record['skip_download'] = True
-                record['removed_by_user'] = True
+                record['removed_by_user' if track.get('excluded') else 'removed_from_source'] = True
                 if record['status'] != 'completed_verified':
                     record['status'] = 'skipped_by_user'
                 continue

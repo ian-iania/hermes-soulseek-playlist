@@ -11,7 +11,7 @@ Para quem nunca usou o Terminal, git ou Homebrew. Faça com a conta de quem vai 
 | Mac com chip Apple (M1, M2, M3, M4 ou mais novo) | Menu  → **Sobre Este Mac**. A linha "Chip" deve dizer "Apple M…". Se disser "Intel", este app não funciona nesse Mac. |
 | macOS atualizado | Menu  → **Ajustes do Sistema** → **Geral** → **Atualização de Software** |
 | Internet | Redes de empresa ou faculdade costumam bloquear o Soulseek; prefira a de casa |
-| Espaço livre | Uns 350 MB para o app, mais as músicas: WAV ocupa ~50 MB por faixa e MP3 ~10 MB |
+| Espaço livre | Uns 350 MB para o app, mais as músicas: MP3 320 ocupa ~10 MB por faixa; a cópia sem perda (WAV ou FLAC), quando existe, ~30 a 50 MB |
 | Uma playlist **pública** do Spotify | No Spotify, abra a playlist, clique em **⋯** e escolha **Tornar pública** (o nome da opção pode variar com a versão do Spotify) |
 
 Você **não** precisa de git, Homebrew, Xcode, Spotify Premium nem saber programar. O instalador não pede a senha do Mac.
@@ -69,6 +69,7 @@ O topo do painel deve dizer **"Soulseek conectado"**. Se disser "desconectada", 
 - **Deixe o Mac ligado e acordado** enquanto baixa. Fechar a tampa ou deixar o Mac dormir pausa os downloads; quando o Mac acorda, o app reconecta sozinho ao Soulseek (a conta fica salva) e os downloads continuam. Se você desligar o Mac, abra o app de novo depois.
 - **Pausar e retomar:** botões **Pausar** e **Retomar** no painel.
 - **Onde ficam as músicas:** na pasta que você escolheu, numa subpasta com o nome da playlist. O botão **Abrir pasta das prontas** abre essa pasta.
+- **Playlist com músicas novas:** abra a playlist no painel e clique em **Atualizar lista**. As faixas novas entram na fila; as que já estão prontas não são tocadas. Se você importar de novo uma playlist que já tem, o app avisa e oferece a mesma atualização.
 - **Atualizar o app:** abra o Terminal e cole a mesma linha do Passo 2. Suas playlists e músicas ficam como estão.
 
 O que cada número do painel quer dizer está no [README](../README.md#no-dia-a-dia).

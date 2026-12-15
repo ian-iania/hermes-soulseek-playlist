@@ -93,6 +93,8 @@ def edit_blocker(track, record):
     status = record.get('status')
     if track.get('excluded'):
         return 'Esta faixa foi excluída.'
+    if track.get('removed_from_source'):
+        return 'Esta faixa saiu da playlist.'
     if status == 'completed_verified':
         return 'Esta faixa já está pronta; não dá para editar.'
     if status == 'exists_in_other_library':

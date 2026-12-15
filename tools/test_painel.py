@@ -12,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import painel  # noqa: E402
 import painel_estado  # noqa: E402
+import playlist_import  # noqa: E402
 import retry_policy  # noqa: E402
 
 NOW = time.time()
@@ -71,6 +72,7 @@ class ServerFixture:
         self.root = make_playlist(self.base, statuses=['notfound', 'completed_verified'],
                                   output_dir=str(self.base / 'Prontas'))
         self.opened, self.imported = [], []
+        self.fresh = lambda: (_ for _ in ()).throw(AssertionError('lista_fetch não configurado'))
 
         def importer(base, link, destino):
             self.imported.append((link, destino))
@@ -93,7 +95,8 @@ class ServerFixture:
             def restart():
                 test.changed.append(('restart', None))
         self.painel = painel.Painel(self.base, None, port=0, chooser=lambda initial: '/Users/x/DJ',
-                                    opener=self.opened.append, importer=importer, conta=Conta)
+                                    opener=self.opened.append, importer=importer, conta=Conta,
+                                    lista_fetch=lambda *a, **k: test.fresh())
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), painel.make_handler(self.painel))
         self.painel.port = self.server.server_address[1]
         self.server.RequestHandlerClass = painel.make_handler(self.painel)
@@ -514,3 +517,48 @@ class WorkerEdicaoTests(WorkerFixture, unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class AtualizarListaServerTests(ServerFixture, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.sp = self.base / 'Sp'
+        (self.sp / 'app').mkdir(parents=True)
+        tracks = [{'position': i, 'spotify_id': f'id{i}', 'title': f'F{i}', 'artists_display': 'A', 'artists': [{'name': 'A'}],
+                   'duration_ms': 1000} for i in (1, 2)]
+        (self.sp / 'playlist.json').write_text(json.dumps({'source': 'spotify', 'playlist_id': '37i9dQZF1DXcBWIGoYBM5M', 'playlist_name': 'Sp',
+                                                           'tracks': tracks}))
+        (self.sp / 'criterios_busca.json').write_text('{}')
+        (self.sp / 'progresso.json').write_text(json.dumps({'tracks': {
+            '1': {'position': 1, 'spotify_id': 'id1', 'status': 'completed_verified'},
+            '2': {'position': 2, 'spotify_id': 'id2', 'status': 'pending'}}}))
+
+    def fresh_catalog(self, ids):
+        tracks = [{'position': i, 'spotify_id': f'id{i}', 'title': f'F{i}', 'artists_display': 'A', 'artists': [{'name': 'A'}],
+                   'duration_ms': 1000} for i in ids]
+        return {'source': 'spotify', 'playlist_id': '37i9dQZF1DXcBWIGoYBM5M', 'tracks': tracks,
+                'expected_count_from_public_playlist': len(tracks), 'truncated_by_embed_limit': False}
+
+    def test_update_adds_new_tracks_and_reports_them(self):
+        self.fresh = lambda: (self.fresh_catalog([1, 2, 3]), {})
+        status, result = self.call('POST', '/api/atualizar-lista', {'pasta': 'Sp'})
+        self.assertEqual((status, result['ok'], result['novas'], result['sairam']), (200, True, 1, 0))
+        faixas = self.call('GET', '/api/playlist?pasta=Sp')[1]
+        self.assertEqual(len(faixas['faixas']), 3)
+        self.assertTrue(faixas['faixas'][2]['nova_na_lista'])
+        self.assertTrue(faixas['lista_verificada_em'])
+
+    def test_update_reports_source_errors_and_needs_header(self):
+        def broken():
+            raise playlist_import.ImportacaoError('A playlist está privada.')
+        self.fresh = broken
+        status, result = self.call('POST', '/api/atualizar-lista', {'pasta': 'Sp'})
+        self.assertEqual(status, 400)
+        self.assertIn('privada', result['erro'])
+        status, _ = self.call('POST', '/api/atualizar-lista', {'pasta': 'Sp'}, headers={'X-Painel': ''})
+        self.assertNotEqual(status, 200)
+
+    def test_importing_an_existing_playlist_offers_the_update_instead_of_duplicating(self):
+        status, result = self.call('POST', '/api/importar', {'link': 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M', 'destino': '/x'})
+        self.assertEqual((status, result['ok'], result['existente']), (200, False, 'Sp'))
+        self.assertEqual(self.imported, [])

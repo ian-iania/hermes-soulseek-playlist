@@ -26,6 +26,7 @@ for candidate in (HERE / 'canonical-app', HERE.parent / 'app'):
         APP_DIR = candidate
         break
 
+import atualizar_lista  # noqa: E402
 import atualizar_regras  # noqa: E402
 import edicoes  # noqa: E402
 import nomes_alternativos  # noqa: E402
@@ -221,8 +222,9 @@ def choose_folder(initial=None, run=subprocess.run):
 
 class Painel:
     def __init__(self, base, worker, port=PORT, chooser=choose_folder, opener=None, importer=None, conta=None,
-                 catalogos_path=None, catalogos_opener=None):
+                 catalogos_path=None, catalogos_opener=None, lista_fetch=None):
         self.base, self.worker, self.port = Path(base).expanduser(), worker, port
+        self.lista_fetch = lista_fetch   # leitura da playlist na fonte (os testes trocam por uma falsa)
         self.catalogos_path, self.catalogos_opener = catalogos_path, catalogos_opener
         self.chooser, self.importer = chooser, importer or playlist_import.create_project
         self.conta = conta or slskd_conta
@@ -269,6 +271,10 @@ class Painel:
 
     def action(self, path, body):
         if path == '/api/importar':
+            existing = playlist_import.find_existing(self.base, body.get('link'))
+            if existing:   # mesma playlist já importada: oferece atualizar a lista em vez de duplicar
+                return {'ok': False, 'existente': existing,
+                        'mensagem': f'Esta playlist já está no painel (pasta "{existing}"). Nada foi importado.'}
             destino = str(body.get('destino') or '').strip()
             return self.importer(self.base, body.get('link'), destino)
         if path == '/api/conta-soulseek':
@@ -312,6 +318,12 @@ class Painel:
             if self.worker:
                 self.worker.wake.set()
             return result
+        elif path == '/api/atualizar-lista':
+            result = atualizar_lista.update(root, fetch=self.lista_fetch,
+                                            api=self.worker.api() if self.worker else None)
+            if self.worker:
+                self.worker.wake.set()
+            return dict(result, ok=True)
         elif path in ('/api/editar', '/api/excluir'):
             return self.editar_ou_excluir(root, path, body)
         elif path == '/api/abrir':

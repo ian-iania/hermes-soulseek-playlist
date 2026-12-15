@@ -19,6 +19,7 @@ Você opera um app que baixa as faixas de playlists do Spotify pela rede Soulsee
 | `tools/canonical-app/` | Código de referência: `runner.py`, `matching.py`, `refazer_buscas.py`, `external_library.py` |
 | `tools/canonical-app/spotify_import.py`, `youtube_import.py` | Criam uma playlist a partir do link público do Spotify ou do YouTube (`playlist_import.py` escolhe pela forma do link) |
 | `tools/canonical-app/edicoes.py` | Editar artista/título e excluir faixas (pedidos em `EDICOES.json`, aplicados com o lock da playlist) |
+| `tools/canonical-app/atualizar_lista.py` | Atualizar a lista de uma playlist já importada (faixas novas entram, as removidas ficam marcadas "saiu da playlist"); pedido pelo painel, nunca altere `playlist.json` à mão para isso |
 | `tools/canonical-app/retry_policy.py` | Re-busca automática e pedidos de "rebuscar agora" |
 | `tools/painel.py` | Painel em http://127.0.0.1:5031 com o worker que roda os downloads |
 | `tools/run_playlist_monitor.py` | Roda um lote longo pela linha de comando e mostra um resumo a cada 15 min |

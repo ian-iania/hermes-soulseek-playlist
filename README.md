@@ -1,6 +1,6 @@
 # Soulseek Playlist
 
-Cole o link de uma playlist do Spotify ou do YouTube e escolha uma pasta: o app procura cada música na rede Soulseek, confere a qualidade e salva WAV ou MP3 320 prontos para usar no Rekordbox. Um painel no navegador mostra o que já baixou, o que está na fila e o que será procurado de novo.
+Cole o link de uma playlist do Spotify ou do YouTube e escolha uma pasta: o app procura cada música na rede Soulseek, confere a qualidade e salva MP3 320 prontos para usar no Rekordbox (quando acha a versão sem perda, guarda uma cópia dela também). Um painel no navegador mostra o que já baixou, o que está na fila e o que será procurado de novo.
 
 > O Soulseek é uma rede de compartilhamento entre pessoas. Baixar apenas o que você tem direito de usar é responsabilidade de quem usa o app.
 
@@ -19,7 +19,7 @@ Você precisa de um Mac com chip Apple (M1 ou mais novo) e da conta de quem vai 
 
 3. **Quando o Terminal perguntar, informe a conta Soulseek.** Se ainda não tem uma, invente um nome e uma senha: a conta é criada no primeiro acesso. A senha não aparece enquanto você digita; é normal.
 
-No fim, o painel abre no navegador. Para atualizar no futuro, cole a mesma linha. Passo a passo detalhado: [Guia para iniciantes](docs/GUIA-INICIANTE.md). Algo deu errado? [Problemas e soluções](docs/PROBLEMAS.md).
+No fim, o painel abre no navegador. Para atualizar para uma versão nova, cole a mesma linha de novo: suas playlists e músicas ficam como estão ([como atualizar](#atualizar-para-uma-versão-nova)). Passo a passo detalhado: [Guia para iniciantes](docs/GUIA-INICIANTE.md). Algo deu errado? [Problemas e soluções](docs/PROBLEMAS.md).
 
 ## O que o app faz
 
@@ -28,7 +28,7 @@ flowchart LR
     S["Sua playlist<br/>no Spotify ou YouTube"] -->|"1. lê a lista"| A["Soulseek Playlist<br/>no seu Mac"]
     A -->|"2. procura cada música"| R["Rede Soulseek<br/>computadores de outras pessoas"]
     R -->|"3. envia o arquivo"| A
-    A -->|"4. confere e salva"| P["Sua pasta de músicas<br/>WAV ou MP3 320"]
+    A -->|"4. confere e salva"| P["Sua pasta de músicas<br/>MP3 320"]
     P -->|"5. você usa"| D["Rekordbox"]
 ```
 
@@ -70,7 +70,7 @@ O botão **Rebuscar agora** do painel tenta na hora, para todas as músicas ou p
 ### O que o app confere em cada arquivo
 
 - **A versão certa:** "Extended Mix" não é "Radio Edit". Título e versão precisam bater, e a duração pode variar no máximo 6 segundos.
-- **A qualidade real:** MP3 só se for 320 kbps de verdade em todo o arquivo; o app lê o arquivo inteiro, não confia no nome. Arquivos sem perda de qualidade viram WAV.
+- **A qualidade real:** MP3 só se for 320 kbps de verdade em todo o arquivo; o app lê o arquivo inteiro, não confia no nome. Menos que MP3 320 não é aceito. Arquivos sem perda (WAV, FLAC, AIFF, ALAC) são aceitos e convertidos para MP3 320; o original fica na subpasta **Sem perda**.
 - **O arquivo inteiro:** um arquivo que não abre até o fim é recusado e o app tenta outra pessoa.
 
 Por isso algumas músicas ficam como "não encontradas": o app prefere não baixar a versão errada.
@@ -100,7 +100,7 @@ flowchart TD
 | Configuração do slskd | Guarda sua conta Soulseek | `~/Library/Application Support/slskd` | < 1 MB |
 | App **Soulseek Playlist** | Liga tudo e abre o painel com um clique | `~/Applications` | < 1 MB |
 
-No total são uns 350 MB, mais as músicas: WAV ocupa ~50 MB por faixa e MP3 ~10 MB.
+No total são uns 350 MB, mais as músicas: MP3 320 ocupa ~10 MB por faixa; a cópia sem perda (WAV ou FLAC), quando existe, ocupa ~30 a 50 MB.
 
 O que **não** acontece:
 - não pede a senha do Mac;
@@ -115,7 +115,8 @@ Cada arquivo baixado é conferido pela sua "impressão digital" (SHA-256); se n�
 1. Abra o app **Soulseek Playlist**: **Command + espaço**, digite `Soulseek Playlist` e aperte **Enter**.
 2. Clique em **+ Nova playlist**, cole o link da playlist do Spotify (no Spotify: **⋯** → **Compartilhar** → **Copiar link**) ou do YouTube (na playlist: **Compartilhar** → **Copiar**) e clique em **Escolher…** para escolher ou criar a pasta das músicas. O painel mostra de qual serviço é o link.
 3. Clique em **Importar**, confira a lista e clique em **Iniciar downloads**.
-4. Em qualquer faixa ainda não pronta, **Editar** corrige artista e título (a faixa volta para a fila e é buscada com o novo nome) e **Excluir** tira a faixa da lista. Para excluir, digite a palavra `excluir` e aperte **Enter**; arquivos já prontos no disco não são apagados.
+4. Quando a playlist ganhar músicas novas, abra-a no painel e clique em **Atualizar lista**: o app lê a playlist de novo e acrescenta só as faixas novas ao fim da fila, sem mexer nas que já estão prontas.
+5. Em qualquer faixa ainda não pronta, **Editar** corrige artista e título (a faixa volta para a fila e é buscada com o novo nome) e **Excluir** tira a faixa da lista. Para excluir, digite a palavra `excluir` e aperte **Enter**; arquivos já prontos no disco não são apagados.
 
 | No painel | Significa |
 | --- | --- |
@@ -125,6 +126,7 @@ Cada arquivo baixado é conferido pela sua "impressão digital" (SHA-256); se n�
 | Aguardando nova busca | Não deu certo agora; o app tenta de novo sozinho |
 | Voltaram à fila | Falharam antes e estão sendo tentadas de novo |
 | Não encontradas | Ninguém tinha a música nos 7 dias de tentativas |
+| Saiu da playlist | A faixa foi tirada da playlist original depois da importação; deixa de ser buscada (o arquivo já pronto continua na pasta) |
 | Revisar | O app não buscou a faixa: título ambíguo ("Mixed") ou, no YouTube, sem artista, vídeo longo demais (provável set) ou vídeo que não é música. Edite ou exclua |
 
 O nome e a senha ficam salvos no Mac depois da primeira conexão. Se a conexão cair (por exemplo, quando o Mac dorme), o painel reconecta sozinho assim que houver música para buscar. O botão **Conta Soulseek**, no topo do painel, troca a conta. **Use a conta só neste app:** o Soulseek aceita uma conexão por conta, e abrir a mesma conta no SoulseekQt, no Nicotine+ ou em outro computador derruba este app. Se aparecer "desconectada" depois de já ter funcionado, feche o outro programa e clique em **Reconectar**; se nunca conectou, o nome escolhido provavelmente já era de outra pessoa.
@@ -145,6 +147,8 @@ O nome e a senha ficam salvos no Mac depois da primeira conexão. Se a conexão 
 
 **Em que formato as músicas ficam prontas?** Nas playlists novas, sempre em **MP3 320**. O app aceita arquivos sem perda (WAV, FLAC, AIFF, ALAC) e MP3 320; nunca MP3 abaixo de 320. Quando o arquivo achado é sem perda, ele vira MP3 320 (conferido quadro a quadro) e o original fica também na subpasta **Sem perda**, e o painel avisa ("também em FLAC"). Playlists criadas antes continuam como estavam (WAV) até você clicar em **Atualizar para as regras novas** no painel: o app guarda um backup dentro da pasta da playlist, passa a usar as regras novas nas faixas que faltam e manda as não encontradas para a busca de novo. Faixas já prontas ficam como estão.
 
+**E se eu importar de novo uma playlist que já tenho?** O app percebe que é a mesma playlist (pelo link, não pelo nome) e não cria uma cópia nem busca tudo de novo: avisa e oferece **Atualizar a lista desta playlist**. O mesmo vale para o botão **Atualizar lista** em cada playlist. O app lê a playlist de novo e compara faixa a faixa: as **novas** entram no fim da lista e são buscadas; as que **já existiam** (prontas, em andamento ou não encontradas) ficam exatamente como estão; as que **saíram** da playlist ficam marcadas "Saiu da playlist" e deixam de ser buscadas, sem apagar arquivo nenhum; se voltarem, voltam para a busca. Faixas que você excluiu continuam excluídas. Se a fonte entregar só parte da lista (o limite de 100 faixas, ou um total que ela não informa), nenhuma faixa é considerada removida: só as novas entram. Antes de mudar, um backup fica em `backups/` dentro da pasta da playlist. Se uma rodada de downloads estiver em andamento, clique em **Pausar** antes. Playlists criadas antes desta versão aceitam as faixas novas, mas só passam a pular as que saíram depois de **Atualizar para as regras novas**.
+
 **E as faixas "Remaster"?** O Spotify costuma escrever "Música - 2009 Remaster"; no Soulseek o arquivo quase sempre está só como "Música". Remasterização conta como a mesma versão; remix, edit e extended continuam sendo versões diferentes.
 
 **Precisa de Spotify Premium?** Não. A playlist só precisa ser **pública**, ao menos durante a importação: o app lê a lista sem login e não enxerga playlists privadas. Depois de importada, ela pode voltar a privada. O Spotify entrega no máximo as 100 primeiras músicas; o painel avisa quando a lista é maior.
@@ -163,7 +167,7 @@ O nome e a senha ficam salvos no Mac depois da primeira conexão. Se a conexão 
 | Python | Linguagem de programação em que o app foi escrito |
 | Terminal | App do Mac para digitar comandos (em Aplicativos → Utilitários) |
 | SHA-256 | "Impressão digital" de um arquivo; se um byte mudar, ela muda |
-| WAV / MP3 320 | Formatos de áudio: WAV sem perda de qualidade; MP3 320 kbps comprimido com alta qualidade |
+| Sem perda / MP3 320 | Sem perda (WAV, FLAC, AIFF, ALAC): cópia exata do estúdio, arquivo grande. MP3 320 kbps: comprimido com alta qualidade, é o formato final do app |
 | Rekordbox | Software de DJ da Pioneer onde as músicas são usadas |
 
 ---
@@ -178,6 +182,9 @@ flowchart TD
     U -.->|opcional, por conversa| H[Hermes Agent]
     P --> I[playlist_import<br/>spotify_import / youtube_import<br/>páginas públicas]
     P --> E[edicoes<br/>editar / excluir faixa]
+    P --> AL[atualizar_lista<br/>faixas novas e removidas]
+    AL --> I
+    W --> PA[palpites + nomes_alternativos<br/>Deezer, MusicBrainz, Discogs]
     P --> W[Worker<br/>runner + retry_policy]
     H -.-> W
     W -->|API REST 127.0.0.1:5030| S[slskd]
@@ -215,7 +222,7 @@ Versões fixadas: Python 3.12.16 ([python-build-standalone](https://github.com/a
 | --- | --- |
 | `instalar-web.sh` | Instalação em uma linha: baixa o código e chama o `instalar.sh` |
 | `instalar.sh` | Instalador para macOS Apple Silicon |
-| `app/` | Runner, matching, importadores do Spotify e do YouTube, edição/exclusão de faixas, re-busca, conta Soulseek e estado do painel, com testes |
+| `app/` | Runner, matching, importadores do Spotify e do YouTube, atualização da lista, edição/exclusão de faixas, palpites e nomes de catálogo, re-busca, conta Soulseek e estado do painel, com testes |
 | `tools/painel.py`, `tools/painel/` | Servidor local, worker e página do painel |
 | `tools/run_playlist_monitor.py` | Lote longo pela linha de comando, sem painel |
 | `templates/` | Modelos de `criterios_busca.json` e `playlist.json` |
@@ -225,11 +232,15 @@ Versões fixadas: Python 3.12.16 ([python-build-standalone](https://github.com/a
 ### Testes
 
 ```bash
-(cd app && python3 -m unittest -q)                                          # 191 testes
-(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 35 testes
+(cd app && python3 -m unittest -q)                                          # 206 testes
+(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 38 testes
 ```
 
 Quatro testes usam o ffmpeg real (`SOULSEEK_FFMPEG`, a cópia em `~/.local/opt/soulseek-playlist`, o Homebrew ou o PATH). Os demais rodam sem rede e sem ffmpeg.
+
+### Atualizar para uma versão nova
+
+Quem instalou pela linha única cola a **mesma linha** de novo no Terminal: ela baixa o código mais novo e troca o app (o antigo vai para `~/Music/Soulseek-Playlist/tools/.backup-<data>`); playlists, músicas, conta Soulseek e token do Discogs ficam como estão. Quem instalou pelo git roda `git pull` e `bash instalar.sh --atualizar --abrir`. Depois, o painel mostra **Atualizar para as regras novas** nas playlists antigas, que continuam com a cópia do código que receberam até o usuário pedir.
 
 ### Limitações conhecidas
 

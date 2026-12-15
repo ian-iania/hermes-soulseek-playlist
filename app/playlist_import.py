@@ -104,3 +104,36 @@ def create_project(base, link, destination, opener=None, now=None, app_source=No
     module = youtube_import if detect_source(link) == 'youtube' else spotify_import
     return module.create_project(base, link, destination, opener=opener, now=now,
                                  app_source=app_source, template=template)
+
+
+def _module(source):
+    import spotify_import
+    import youtube_import
+    return youtube_import if source == 'youtube' else spotify_import
+
+
+def link_identity(link):
+    """(fonte, id da playlist) de um link, ou erro amigável."""
+    source = detect_source(link)
+    return source, _module(source).parse_playlist_id(link)
+
+
+def find_existing(base, link):
+    """Pasta de uma playlist já importada com este link (mesma fonte e mesmo id), ou None."""
+    try:
+        source, playlist_id = link_identity(link)
+    except ImportacaoError:
+        return None
+    for root in sorted(Path(base).expanduser().iterdir()) if Path(base).expanduser().is_dir() else []:
+        try:
+            catalog = json.loads((root / 'playlist.json').read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if (catalog.get('source') or 'spotify') == source and catalog.get('playlist_id') == playlist_id:
+            return root.name
+    return None
+
+
+def fetch_catalog(source, link, opener=None, now=None):
+    """Lê de novo a playlist (para atualizar a lista): (catálogo, dados brutos)."""
+    return _module(source).fetch_catalog(link, opener=opener, now=now)

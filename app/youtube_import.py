@@ -360,17 +360,21 @@ def build_catalog(data, playlist_id, source_url, now):
     }
 
 
+def fetch_catalog(link, opener=None, now=None):
+    """Lê a playlist pelo link: (catálogo, dados brutos para originais/)."""
+    playlist_id = parse_playlist_id(link)
+    data = extract_initial_data(fetch_page(playlist_id, opener))
+    now = now or datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+    return build_catalog(data, playlist_id, str(link).strip(), now), {'youtube_videos.json': find_videos(data)}
+
+
 def create_project(base, link, destination, opener=None, now=None, app_source=None, template=None):
     """Cria <base>/<nome>/ e devolve um resumo. Downloads começam desligados."""
     try:
         playlist_import.check_destination(destination)
     except playlist_import.ImportacaoError as exc:
         raise YoutubeImportError(str(exc)) from None
-    playlist_id = parse_playlist_id(link)
-    data = extract_initial_data(fetch_page(playlist_id, opener))
-    now = now or datetime.datetime.now().astimezone().isoformat(timespec='seconds')
-    catalog = build_catalog(data, playlist_id, str(link).strip(), now)
-    originals = {'youtube_videos.json': find_videos(data)}
+    catalog, originals = fetch_catalog(link, opener, now)
     try:
         return playlist_import.write_project(base, catalog, originals, destination,
                                              app_source=app_source, template=template)
