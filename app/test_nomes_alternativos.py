@@ -286,3 +286,32 @@ class PainelStateTests(unittest.TestCase):
             self.assertTrue(state['entrega_mp3'])
             self.assertEqual(faixa['sem_perda'], 'FLAC')
             self.assertEqual(faixa['nome_alternativo'], 'Soul Mekanik - Lil Silver Boogie Box (Illegal 303 Version) (Deezer)')
+
+
+class SameVersionTests(unittest.TestCase):
+    def test_suggestion_must_be_the_same_version(self):
+        cases = [('Sweet Chat Rio (Isolée Rmx)', 'Sweet Chat Rio (Isolée Remix)', True),
+                 ('Sweet Chat Rio (Dimbiman Remix)', 'Sweet Chat Rio (Isolée Remix)', False),
+                 ('Last (Elin aka Autorepeat Remix)', 'LAST (ELIN REMIX)', True),
+                 ('Lil Silver Boogie Box (Illegal 303 Version)', "L'il Silver Boogie Box (Illegal 303 Mix)", True),
+                 ('Find A Love (The Spencer Kincy Tribute Mix)', 'Find A Love (The Salute To Spencer (Gemini) Kincy Mix)', True),
+                 ('Wrong Way (Original Mix)', 'Wrong Way', True),
+                 ('Wrong Way (Someone Remix)', 'Wrong Way', False),
+                 ('Ghostrack (Radio Slave Remix)', 'Ghostrack (Black Strobe Remix)', False)]
+        for candidate, original, expected in cases:
+            self.assertEqual(na.same_version(candidate, original), expected, (candidate, original))
+
+    def test_other_remix_without_duration_is_not_suggested_nor_used(self):
+        other = {'artists': [{'name': 'Ark'}], 'artists_display': 'Ark', 'title': 'Sweet Chat Rio (Dimbiman Remix)',
+                 'duration_ms': None, 'fonte': 'Discogs'}
+        item = track(title='Sweet Chat Rio (Isolée Remix)', artists=('Ark',), seconds=395, alternativas=[other])
+        self.assertFalse(na.plausible(other, item))
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'L'
+            root.mkdir()
+            (root / 'playlist.json').write_text(json.dumps({'tracks': [item]}))
+            api = Api([wav('Ark - Sweet Chat Rio (Dimbiman Remix).wav', 395)])
+            found = runner.Runner(root, [item], RunnerFlowTests.CRITERIA, api=api).find_candidates(item)
+            self.assertEqual(found, [])
+            self.assertNotIn('Ark Sweet Chat Rio Dimbiman Remix', api.queries)
+            self.assertFalse(json.loads((root / 'playlist.json').read_text())['tracks'][0]['alternativas'][0]['verificada'])

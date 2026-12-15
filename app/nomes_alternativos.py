@@ -202,13 +202,51 @@ def _same_artist(candidate, names):
     return False
 
 
+_GENERIC_VERSION = {'remix', 'rmx', 'mix', 'edit', 'version', 'original', 'extended', 'club', 'radio', 'dub',
+                    'rework', 'vip', 'the', 'aka', 'feat', 'ft', 'and', 'of', 'a', 'mixed', 'instrumental', 'vocal',
+                    'inch', '12', '7', 'single', 'album', 'remaster', 'remastered', 'version', 'versions', 'mixes'}
+
+
+def version_words(title):
+    """Palavras que identificam a versão: o que vem entre parênteses/colchetes ou
+    depois de " - ", sem as palavras genéricas (remix, mix, edit, original…)."""
+    value = str(title or '')
+    parts, outside, depth, current = [], [], 0, []
+    for char in value:                       # grupos de fora, respeitando parênteses aninhados
+        if char in '([':
+            depth += 1
+            if depth == 1:
+                current = []
+                continue
+        elif char in ')]' and depth:
+            depth -= 1
+            if depth == 0:
+                parts.append(''.join(current))
+                continue
+        (current if depth else outside).append(char)
+    parts += re.split(r'\s+-\s+', ''.join(outside))[1:]
+    words = set()
+    for part in parts:
+        words |= {w for w in norm(part).split() if w not in _GENERIC_VERSION and not w.isdigit() or w in ('303', '909', '808')}
+    return words
+
+
+def same_version(candidate_title, original_title):
+    """A sugestão é a mesma versão? "Isolée Remix" ≈ "Isolée Rmx"; ≠ "Dimbiman Remix".
+    Sem versão no original, a sugestão também não pode trazer um remixador."""
+    original, candidate = version_words(original_title), version_words(candidate_title)
+    if not original:
+        return not candidate
+    return bool(original & candidate)
+
+
 def plausible(candidate, track):
-    """Mesmo artista, título parecido (sem versão) e duração compatível."""
+    """Mesmo artista, título parecido, mesma versão e duração compatível."""
     names = _artist_names(track)
     if not candidate['title'] or not names or not _same_artist(candidate, names):
         return False
     similarity = SequenceMatcher(None, norm(short_title(candidate['title'])), norm(short_title(track.get('title')))).ratio()
-    if similarity < MIN_TITLE_SIMILARITY:
+    if similarity < MIN_TITLE_SIMILARITY or not same_version(candidate['title'], track.get('title')):
         return False
     duration = int(track.get('duration_ms') or 0)
     if candidate['duration_ms'] and duration and abs(candidate['duration_ms'] - duration) > DURATION_WINDOW_MS:

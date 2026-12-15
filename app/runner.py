@@ -813,6 +813,9 @@ class Runner:
             self.persist_track(track)
         found = []
         for index, alternative in enumerate(alternatives[:nomes_alternativos.MAX_ALTERNATIVES]):
+            if not nomes_alternativos.plausible(alternative, track):
+                alternative['verificada'] = False   # sugestão guardada por uma regra mais antiga: não usa
+                continue
             found = self.search_and_match(alternative_track(track, alternative), nomes_alternativos.query_for(alternative),
                                           f'alt{index + 1}', reading='alternativa', alternativa=index)
             alternative['verificada'] = bool(found)
