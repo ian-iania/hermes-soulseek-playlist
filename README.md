@@ -151,6 +151,8 @@ O nome e a senha ficam salvos no Mac depois da primeira conexão. Se a conexão 
 
 **Em que formato as músicas ficam prontas?** Nas playlists novas, sempre em **MP3 320**. O app aceita arquivos sem perda (WAV, FLAC, AIFF, ALAC) e MP3 320; nunca MP3 abaixo de 320. Quando o arquivo achado é sem perda, ele vira MP3 320 (conferido quadro a quadro) e o original fica também na subpasta **Sem perda**, e o painel avisa ("também em FLAC"). Playlists criadas antes continuam como estavam (WAV) até você clicar em **Atualizar para as regras novas** no painel: o app guarda um backup dentro da pasta da playlist, passa a usar as regras novas nas faixas que faltam e manda as não encontradas para a busca de novo. Faixas já prontas ficam como estão.
 
+**Como apago uma playlist de teste e tudo o que ela baixou?** Abra a playlist e clique em **Excluir playlist** (botão vermelho, no alto). O painel mostra quantos arquivos e quantos MB serão apagados (prontas, cópias "Sem perda" e downloads do Soulseek) e pede que você digite `excluir` e aperte Enter. Com a opção "Apagar também do disco" marcada, saem os arquivos que o próprio app entregou (só os que ele registrou, conferidos um a um dentro da pasta de destino) e a pasta `Downloads/<playlist>`; arquivos seus na mesma pasta ficam, e a pasta só é removida se sobrar vazia. Desmarcando a opção, só a playlist some do app e os arquivos ficam. Transferências em andamento são canceladas no slskd. **Não vai para a Lixeira e não tem como desfazer.** Se uma rodada estiver em andamento, clique em **Pausar** antes.
+
 **E se eu importar de novo uma playlist que já tenho?** O app percebe que é a mesma playlist (pelo link, não pelo nome) e não cria uma cópia nem busca tudo de novo: avisa e oferece **Atualizar a lista desta playlist**. O mesmo vale para o botão **Atualizar lista** em cada playlist. O app lê a playlist de novo e compara faixa a faixa: as **novas** entram no fim da lista e são buscadas; as que **já existiam** (prontas, em andamento ou não encontradas) ficam exatamente como estão; as que **saíram** da playlist ficam marcadas "Saiu da playlist" e deixam de ser buscadas, sem apagar arquivo nenhum; se voltarem, voltam para a busca. Faixas que você excluiu continuam excluídas. Se a fonte entregar só parte da lista (o limite de 100 faixas, ou um total que ela não informa), nenhuma faixa é considerada removida: só as novas entram. Antes de mudar, um backup fica em `backups/` dentro da pasta da playlist. Se uma rodada de downloads estiver em andamento, clique em **Pausar** antes. Playlists criadas antes desta versão aceitam as faixas novas, mas só passam a pular as que saíram depois de **Atualizar para as regras novas**.
 
 **E as faixas "Remaster"?** O Spotify costuma escrever "Música - 2009 Remaster"; no Soulseek o arquivo quase sempre está só como "Música". Remasterização conta como a mesma versão; remix, edit e extended continuam sendo versões diferentes.
@@ -236,8 +238,8 @@ Versões fixadas: Python 3.12.16 ([python-build-standalone](https://github.com/a
 ### Testes
 
 ```bash
-(cd app && python3 -m unittest -q)                                          # 206 testes
-(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 42 testes
+(cd app && python3 -m unittest -q)                                          # 217 testes
+(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 46 testes
 ```
 
 Quatro testes usam o ffmpeg real (`SOULSEEK_FFMPEG`, a cópia em `~/.local/opt/soulseek-playlist`, o Homebrew ou o PATH). Os demais rodam sem rede e sem ffmpeg.

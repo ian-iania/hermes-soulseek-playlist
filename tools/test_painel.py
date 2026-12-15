@@ -519,6 +519,38 @@ if __name__ == '__main__':
     unittest.main()
 
 
+class ExcluirPlaylistServerTests(ServerFixture, unittest.TestCase):
+    def test_preview_does_not_delete(self):
+        status, r = self.call('POST', '/api/excluir-playlist-previa', {'pasta': self.root.name})
+        self.assertEqual((status, r['ok']), (200, True))
+        self.assertEqual(r['pasta'], self.root.name)
+        self.assertTrue(self.root.exists())
+
+    def test_requires_the_typed_word_and_the_files_choice(self):
+        for body in ({}, {'confirmacao': 'sim', 'apagar_arquivos': True}, {'confirmacao': 'excluir'}):
+            status, r = self.call('POST', '/api/excluir-playlist', dict(body, pasta=self.root.name))
+            self.assertEqual(status, 400, body)
+            self.assertTrue(self.root.exists())
+
+    def test_deletes_playlist_and_delivered_files(self):
+        (self.base / 'Prontas').mkdir(exist_ok=True)
+        pronto = self.base / 'Prontas' / 'a.mp3'
+        pronto.write_bytes(b'x')
+        data = json.loads((self.root / 'progresso.json').read_text())
+        next(iter(data['tracks'].values()))['final_path'] = str(pronto)
+        (self.root / 'progresso.json').write_text(json.dumps(data))
+        status, r = self.call('POST', '/api/excluir-playlist', {'pasta': self.root.name, 'confirmacao': 'excluir',
+                                                               'apagar_arquivos': True})
+        self.assertEqual((status, r['ok'], r['arquivos_apagados']), (200, True, 1))
+        self.assertFalse(self.root.exists() or pronto.exists())
+        self.assertEqual(self.call('GET', '/api/estado')[1]['playlists'], [])
+
+    def test_unknown_playlist_is_404(self):
+        status, _ = self.call('POST', '/api/excluir-playlist', {'pasta': 'Nada', 'confirmacao': 'excluir',
+                                                                 'apagar_arquivos': True})
+        self.assertEqual(status, 404)
+
+
 class AtualizarListaServerTests(ServerFixture, unittest.TestCase):
     def setUp(self):
         super().setUp()

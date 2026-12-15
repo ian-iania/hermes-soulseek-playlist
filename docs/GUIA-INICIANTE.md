@@ -70,6 +70,7 @@ O topo do painel deve dizer **"Soulseek conectado"**. Se disser "desconectada", 
 - **Pausar e retomar:** botões **Pausar** e **Retomar** no painel.
 - **Onde ficam as músicas:** na pasta que você escolheu, numa subpasta com o nome da playlist. O botão **Abrir pasta das prontas** abre essa pasta.
 - **Dúvida sobre o app:** clique no botão roxo **? Como usar**, no topo do painel. É um guia com desenhos, dentro do próprio app; para sair, clique em **Voltar ao painel** ou aperte Esc.
+- **Apagar uma playlist (e os arquivos dela):** abra a playlist, clique em **Excluir playlist**, confira o que será apagado e digite `excluir`. Não vai para a Lixeira.
 - **Playlist com músicas novas:** abra a playlist no painel e clique em **Atualizar lista**. As faixas novas entram na fila; as que já estão prontas não são tocadas. Se você importar de novo uma playlist que já tem, o app avisa e oferece a mesma atualização.
 - **Atualizar o app:** abra o Terminal e cole a mesma linha do Passo 2. Suas playlists e músicas ficam como estão.
 

@@ -29,6 +29,7 @@ for candidate in (HERE / 'canonical-app', HERE.parent / 'app'):
 import atualizar_lista  # noqa: E402
 import atualizar_regras  # noqa: E402
 import edicoes  # noqa: E402
+import excluir_playlist  # noqa: E402
 import nomes_alternativos  # noqa: E402
 import painel_estado  # noqa: E402
 import palpites  # noqa: E402
@@ -328,6 +329,19 @@ class Painel:
         elif path == '/api/atualizar-lista':
             result = atualizar_lista.update(root, fetch=self.lista_fetch,
                                             api=self.worker.api() if self.worker else None)
+            if self.worker:
+                self.worker.wake.set()
+            return dict(result, ok=True)
+        elif path == '/api/excluir-playlist-previa':
+            return dict(excluir_playlist.plan(self.base, root), ok=True)
+        elif path == '/api/excluir-playlist':
+            if body.get('confirmacao') != 'excluir':
+                raise ValueError('Para excluir a playlist, digite a palavra "excluir".')
+            if not isinstance(body.get('apagar_arquivos'), bool):
+                raise ValueError('Diga se os arquivos do disco também devem ser apagados.')
+            result = excluir_playlist.delete(self.base, root, body['apagar_arquivos'],
+                                             api=self.worker.api() if self.worker else None)
+            log(f"playlist excluída: {result['nome']} ({result['arquivos_apagados']} arquivo(s) apagado(s))")
             if self.worker:
                 self.worker.wake.set()
             return dict(result, ok=True)

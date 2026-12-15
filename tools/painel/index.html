@@ -208,6 +208,25 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
   </form>
 </dialog>
 
+<dialog id="dlg-excluir-playlist">
+  <form id="form-excluir-playlist">
+    <h3 style="margin:0 0 4px">Excluir a playlist <span id="xp-nome"></span></h3>
+    <div class="original" id="xp-previa">Calculando o que será apagado…</div>
+    <div style="display:flex;gap:10px;align-items:flex-start;margin:10px 0">
+      <input type="checkbox" id="xp-arquivos" checked style="width:auto;margin:3px 0 0;flex:none">
+      <label for="xp-arquivos" style="font-weight:400;margin:0">Apagar também do disco os arquivos que o app baixou e entregou (prontas, cópias "Sem perda" e downloads). Arquivos seus que estejam na mesma pasta não são tocados.</label>
+    </div>
+    <div class="aviso">Isto não pode ser desfeito: os arquivos apagados não vão para a Lixeira.</div>
+    <label for="xp-confirmacao">Para confirmar, digite <strong>excluir</strong> e aperte Enter</label>
+    <input id="xp-confirmacao" autocomplete="off" spellcheck="false" placeholder="excluir">
+    <div id="msg-xp"></div>
+    <div class="acoes" style="justify-content:flex-end">
+      <button type="button" id="xp-cancelar">Cancelar</button>
+      <button type="submit" class="primary perigo" id="xp-confirmar" disabled>Excluir playlist</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlg-catalogos">
   <form id="form-catalogos">
     <h3 style="margin:0 0 4px">Catálogos de música</h3>
@@ -392,6 +411,9 @@ function desenharDetalhe() {
       '• Faixas já prontas ficam como estão (inclusive em WAV).\n\n' +
       'Antes de mudar, um backup é guardado dentro da pasta da playlist. Se uma rodada estiver em andamento, pause antes.') },
     'Atualizar para as regras novas'));
+
+  botoes.push(el('button', { class: 'perigo', style: 'margin-left:auto', title: 'Apaga esta playlist do app e, se você quiser, os arquivos dela no disco',
+    onclick: () => abrirExcluirPlaylist(d) }, 'Excluir playlist'));
 
   const avisos = [];
   if (d.situacao === 'nao_iniciada') avisos.push(el('div', { class: 'aviso acao' },
@@ -684,6 +706,47 @@ document.getElementById('form-excluir').addEventListener('submit', async ev => {
     else dlgExcluir.close();
     await atualizar();
   } catch (e) { msgExcluir.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); botaoExcluir.disabled = !palavraOk(); }
+});
+
+// Excluir playlist ------------------------------------------------------------
+const dlgXP = document.getElementById('dlg-excluir-playlist'), msgXP = document.getElementById('msg-xp');
+const campoXP = document.getElementById('xp-confirmacao'), botaoXP = document.getElementById('xp-confirmar');
+const okXP = () => campoXP.value.trim().toLocaleLowerCase('pt-BR') === 'excluir';
+const mb = b => b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : b >= 1048576 ? Math.round(b / 1048576) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+let pastaXP = null;
+function previaXP(p) {
+  const linha = (rot, x, onde) => el('li', {}, x.arquivos ? el('strong', {}, `${x.arquivos} arquivo(s)`) : 'nenhum arquivo', x.arquivos ? ` (${mb(x.bytes)}) ` : ' ', rot, onde ? el('div', { class: 'rot' }, onde) : null);
+  return el('div', {}, el('div', {}, 'Será apagado:'), el('ul', { style: 'margin:6px 0;padding-left:18px' },
+    el('li', {}, 'a playlist no app: catálogo, andamento, backups e a pasta dela'),
+    linha('prontas para o Rekordbox', p.prontas, p.destino),
+    linha('cópias sem perda', p.sem_perda),
+    linha('baixados do Soulseek', p.downloads, p.downloads.pasta),
+    p.transferencias_ativas ? el('li', {}, `${p.transferencias_ativas} transferência(s) em andamento serão canceladas`) : null));
+}
+async function abrirExcluirPlaylist(d) {
+  pastaXP = d.pasta; msgXP.replaceChildren(); campoXP.value = ''; botaoXP.disabled = true;
+  document.getElementById('xp-arquivos').checked = true;
+  document.getElementById('xp-nome').textContent = d.nome || d.pasta;
+  document.getElementById('xp-previa').textContent = 'Calculando o que será apagado…';
+  dlgXP.showModal(); campoXP.focus();
+  try { document.getElementById('xp-previa').replaceChildren(previaXP(await api('/api/excluir-playlist-previa', { pasta: d.pasta }))); }
+  catch (e) { document.getElementById('xp-previa').replaceChildren(el('div', { class: 'aviso erro' }, e.message)); }
+}
+campoXP.addEventListener('input', () => { botaoXP.disabled = !okXP(); });
+document.getElementById('xp-cancelar').onclick = () => dlgXP.close();
+document.getElementById('form-excluir-playlist').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  if (!okXP()) { msgXP.replaceChildren(el('div', { class: 'aviso erro' }, 'Digite a palavra excluir para confirmar.')); return; }
+  botaoXP.disabled = true;
+  try {
+    const r = await api('/api/excluir-playlist', { pasta: pastaXP, confirmacao: campoXP.value,
+      apagar_arquivos: document.getElementById('xp-arquivos').checked });
+    dlgXP.close(); selecionada = null; detalhe = null; ultimaChave = '';
+    aviso(`Playlist "${r.nome}" excluída.` + (r.arquivos_mantidos ? ' Os arquivos do disco foram mantidos.'
+      : (r.arquivos_apagados ? ` ${r.arquivos_apagados} arquivo(s) apagado(s) (${mb(r.bytes_apagados)}).` : ' Não havia arquivos no disco para apagar.')) +
+      (r.pastas_mantidas.length ? ' A pasta ' + r.pastas_mantidas[0] + ' ficou porque tem arquivos que não são do app.' : ''));
+    await atualizar();
+  } catch (e) { msgXP.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); botaoXP.disabled = !okXP(); }
 });
 
 // Catálogos (token do Discogs) -----------------------------------------------
