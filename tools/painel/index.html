@@ -265,6 +265,10 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
 
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <script>
+// Defesa: se um painel antigo (sem o novo painel.py) servir esta página crua, não mostra o marcador.
+document.querySelectorAll('h1,strong').forEach(n => { n.textContent = n.textContent.replace('{{NOME}}', 'Garimpo Digital'); });
+document.title = document.title.replace('{{NOME}}', 'Garimpo Digital');
+
 'use strict';
 const SEG_COLOR = { pronta: 'var(--good)', andamento: 'var(--progress)', aguardando_rebusca: 'var(--warning)',
   revisao: 'var(--serious)', nao_encontrada: 'var(--critical)', pulada: 'var(--skip)' };

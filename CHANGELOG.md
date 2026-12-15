@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 1.0.1
+
+- Corrige a atualização por cima de um painel que já estava aberto: o painel antigo continuava rodando e mostrava `{{NOME}}` no lugar do nome. O instalador agora encerra o painel anterior (só o processo deste app, na porta do painel) antes de abrir o novo, e a página nunca mostra o marcador cru.
+
 ## 1.0.0 — Garimpo Digital
 
 Primeira versão publicada com o nome Garimpo Digital (antes, Soulseek Playlist).
