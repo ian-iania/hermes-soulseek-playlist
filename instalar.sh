@@ -425,6 +425,17 @@ LAUNCH
   fi
   ok "criado; abre o painel em http://127.0.0.1:$PAINEL_PORTA (só local), sobe o slskd se preciso"
 fi
+# Painel antigo ainda rodando: ele continuaria servindo o código velho (o lançador só sobe
+# o painel se não houver um). Para só o processo que escuta na porta do painel e que é o
+# painel.py deste app; o lançador sobe o novo logo em seguida.
+if [ "$DRY_RUN" = 0 ]; then
+  for pid in $(/usr/sbin/lsof -ti "tcp:$PAINEL_PORTA" -sTCP:LISTEN 2>/dev/null); do
+    if /bin/ps -o command= -p "$pid" 2>/dev/null | grep -q "tools/painel.py"; then
+      kill "$pid" 2>/dev/null && ok "painel anterior encerrado (o novo sobe em seguida)"
+      for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+    fi
+  done
+fi
 if [ "$INICIAR" = 1 ]; then run open "$PAINEL_APP"; fi
 
 # 9. Hermes (opcional) ---------------------------------------------------------
