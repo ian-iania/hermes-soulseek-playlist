@@ -19,11 +19,14 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 HERE = Path(__file__).resolve().parent
+APP_DIR = None   # código instalado do app (copiado para as playlists novas ou atualizadas)
 for candidate in (HERE / 'canonical-app', HERE.parent / 'app'):
     if (candidate / 'runner.py').is_file():
         sys.path.insert(0, str(candidate))
+        APP_DIR = candidate
         break
 
+import atualizar_regras  # noqa: E402
 import edicoes  # noqa: E402
 import nomes_alternativos  # noqa: E402
 import painel_estado  # noqa: E402
@@ -299,6 +302,11 @@ class Painel:
                                              all(isinstance(p, int) and p > 0 for p in positions)):
                 raise ValueError('posicoes deve ser "todas" ou uma lista de números')
             retry_policy.request(root, positions)
+        elif path == '/api/atualizar-regras':
+            result = atualizar_regras.update(root, APP_DIR, playlist_import.find_template(self.base))
+            if self.worker:
+                self.worker.wake.set()
+            return result
         elif path in ('/api/editar', '/api/excluir'):
             return self.editar_ou_excluir(root, path, body)
         elif path == '/api/abrir':

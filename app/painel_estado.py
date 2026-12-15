@@ -4,6 +4,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
+import atualizar_regras
 import edicoes
 import retry_policy
 
@@ -145,6 +146,7 @@ def playlist_state(root, now, worker=None):
         'indisponiveis': int(catalog.get('hidden_unavailable_count') or 0),
         'excluidas': sum(bool(t.get('excluded')) for t in catalog.get('tracks', [])),
         'entrega_mp3': (criteria.get('delivery') or {}).get('output_format') == 'mp3_320',
+        'regras_novas': atualizar_regras.has_new_rules(criteria),
         'rebusca_pendente': retry_request is not None,
         'destino': criteria.get('output_dir') or str(root / 'Prontas para Rekordbox'),
         'cortada': bool(catalog.get('truncated_by_embed_limit')),

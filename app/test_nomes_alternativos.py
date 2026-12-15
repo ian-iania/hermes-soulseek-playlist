@@ -330,3 +330,65 @@ class ReuseTests(unittest.TestCase):
             found = runner.Runner(root, [item], RunnerFlowTests.CRITERIA, api=api).find_candidates(item)
             self.assertEqual(api.queries, ['Ark Sweet Chat Rio'])   # a sugestão usou a resposta da busca principal
             self.assertEqual([c['reading'] for c in found], ['alternativa'])
+
+
+class RemasterTests(unittest.TestCase):
+    def test_remaster_is_the_same_version_but_other_versions_are_not(self):
+        spotify = {'title': 'West End girls - 2018 Remaster', 'artists': [{'name': 'Pet Shop Boys'}], 'duration_ms': 300000}
+        for name, accepted in (('Pet Shop Boys - West End Girls.mp3', True),
+                               ('Pet Shop Boys - West End Girls (Remastered).mp3', True),
+                               ('Pet Shop Boys - West End Girls (2001 Remaster).mp3', True),
+                               ('Pet Shop Boys - West End Girls (Extended Mix).mp3', False)):
+            found = matching.candidates(spotify, [{'username': 'p', 'files': [
+                {'filename': 'Music\\' + name, 'size': 1, 'length': 300, 'bitRate': 320}]}])
+            self.assertEqual(bool(found), accepted, name)
+        self.assertEqual(matching._title('Remaster Of Puppets'), 'remaster of puppets')
+
+
+class UpdateRulesTests(unittest.TestCase):
+    def setUp(self):
+        import atualizar_regras
+        self.mod = atualizar_regras
+        self.temp = tempfile.TemporaryDirectory()
+        base = Path(self.temp.name)
+        self.root = base / 'Antiga'
+        (self.root / 'app').mkdir(parents=True)
+        (self.root / 'app' / 'runner.py').write_text('# runner antigo')
+        self.old_criteria = {'format_preference': ['MP3_CBR_320', 'WAV', 'AIFF'], 'output_dir': '/x/Prontas/Antiga',
+                             'automatic_download_enabled': True, 'user_authorized_downloads': True,
+                             'delivery': {'portable_copy_profile': {'codec': 'pcm_s16le'}, 'mp3_output_format': 'MP3'}}
+        (self.root / 'criterios_busca.json').write_text(json.dumps(self.old_criteria))
+        (self.root / 'playlist.json').write_text(json.dumps({'tracks': []}))
+        (self.root / 'progresso.json').write_text(json.dumps({'tracks': {'1': {'position': 1, 'status': 'notfound'}}}))
+        self.app = base / 'app-novo'
+        self.app.mkdir()
+        (self.app / 'runner.py').write_text('# runner novo')
+        (self.app / 'test_runner.py').write_text('# teste')
+        self.template = Path(__file__).resolve().parent.parent / 'templates' / 'criterios_busca.json'
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_update_backs_up_swaps_code_merges_rules_and_asks_for_retry(self):
+        self.assertFalse(self.mod.has_new_rules(self.old_criteria))
+        result = self.mod.update(self.root, self.app, self.template, now=0)
+        backup = Path(result['backup'])
+        self.assertEqual((backup / 'app' / 'runner.py').read_text(), '# runner antigo')
+        self.assertEqual(json.loads((backup / 'criterios_busca.json').read_text()), self.old_criteria)
+        self.assertEqual((self.root / 'app' / 'runner.py').read_text(), '# runner novo')
+        self.assertFalse((self.root / 'app' / 'test_runner.py').exists())
+        criteria = json.loads((self.root / 'criterios_busca.json').read_text())
+        self.assertTrue(self.mod.has_new_rules(criteria))
+        self.assertEqual((criteria['output_dir'], criteria['automatic_download_enabled']), ('/x/Prontas/Antiga', True))
+        self.assertEqual(criteria['delivery']['portable_copy_profile'], {'codec': 'pcm_s16le', 'sample_rate_hz': 44100,
+                         'channels': 2, 'status': 'conservative_provisional_profile_until_device_model_known',
+                         'resolution_changes_must_be_logged': True, 'dither_when_reducing_bit_depth': True})
+        self.assertEqual(json.loads((self.root / 'REBUSCAR.json').read_text())['positions'], 'todas')
+
+    def test_refuses_while_a_round_is_running_and_changes_nothing(self):
+        with runner.single_instance(self.root):
+            with self.assertRaises(ValueError) as ctx:
+                self.mod.update(self.root, self.app, self.template)
+        self.assertIn('Pausar', str(ctx.exception))
+        self.assertEqual((self.root / 'app' / 'runner.py').read_text(), '# runner antigo')
+        self.assertFalse((self.root / 'backups').exists())

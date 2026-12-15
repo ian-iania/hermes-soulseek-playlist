@@ -26,6 +26,9 @@ def _title(value):
     value = ''.join(c for c in unicodedata.normalize('NFKD', value.casefold())
                     if not unicodedata.combining(c))
     value = re.sub(r'[\W_]+', ' ', value).strip()
+    # Remasterização é a mesma gravação: "Song - 2009 Remaster" = "Song (Remastered)" = "Song".
+    value = re.sub(r'(?<=\w) (?:\d{4} )?(?:digital(?:ly)? )?remaster(?:ed)?(?: version)?(?: \d{4})?\b', ' ', value)
+    value = re.sub(r'\s+', ' ', value).strip()
     base = re.sub(r' original(?: mix)?$', '', value)
     if re.search(r'\b(remix|edit|live|mixed|extended|radio|version|dub|mix)\b', base):
         return value

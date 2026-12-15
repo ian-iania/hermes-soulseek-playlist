@@ -380,6 +380,24 @@ class EdicaoServerTests(ServerFixture, unittest.TestCase):
 
 
 
+class AtualizarRegrasServerTests(ServerFixture, unittest.TestCase):
+    def test_old_playlist_can_be_updated_to_the_new_rules(self):
+        state = self.call('GET', '/api/playlist?pasta=Minha')[1]
+        self.assertFalse(state['regras_novas'])
+        status, result = self.call('POST', '/api/atualizar-regras', {'pasta': 'Minha'})
+        self.assertEqual((status, result['ok']), (200, True))
+        self.assertTrue(self.call('GET', '/api/playlist?pasta=Minha')[1]['regras_novas'])
+        self.assertTrue((self.root / 'app' / 'nomes_alternativos.py').is_file())
+        self.assertTrue(Path(result['backup']).is_dir())
+        page = (Path(painel.__file__).parent / 'painel' / 'index.html').read_text(encoding='utf-8')
+        self.assertIn('Atualizar para as regras novas', page)
+
+    def test_refused_during_a_round(self):
+        with painel.runner.single_instance(self.root):
+            status, result = self.call('POST', '/api/atualizar-regras', {'pasta': 'Minha'})
+        self.assertEqual(status, 400)
+        self.assertIn('Pausar', result['erro'])
+
 class CatalogosServerTests(ServerFixture, unittest.TestCase):
     TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd'
 

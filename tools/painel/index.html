@@ -289,7 +289,8 @@ function aviso(texto) {
 const AVISO_ACAO = {
   '/api/rebuscar': 'Pedido de rebusca registrado. Se uma rodada estiver em andamento, ela é encerrada e a rebusca começa em seguida.',
   '/api/pausar': 'Pausando: a rodada em andamento termina e nada novo começa.',
-  '/api/iniciar': 'Downloads ligados para esta playlist.' };
+  '/api/iniciar': 'Downloads ligados para esta playlist.',
+  '/api/atualizar-regras': 'Playlist atualizada para as regras novas (backup em backups/ dentro da pasta da playlist). As não encontradas voltam para a busca.' };
 async function acao(path, body, confirmar) {
   if (confirmar && !confirm(confirmar)) return;
   try { await api(path, body); if (AVISO_ACAO[path]) aviso(AVISO_ACAO[path]); ultimaChave = ''; await atualizar(); }
@@ -311,11 +312,20 @@ function desenharDetalhe() {
       : algoParaRebuscar ? 'Procura de novo as faixas que não foram achadas' : 'Nada para rebuscar: as faixas já estão na fila de busca',
     onclick: () => acao('/api/rebuscar', { pasta, posicoes: 'todas' }) }, d.rebusca_pendente ? 'Rebusca pedida…' : 'Rebuscar agora'));
   botoes.push(el('button', { onclick: () => acao('/api/abrir', { pasta, alvo: 'destino' }) }, 'Abrir pasta das prontas'));
+  if (!d.regras_novas) botoes.push(el('button', { title: 'Sem perda + MP3 320, buscas de reserva e nomes de catálogo',
+    onclick: () => acao('/api/atualizar-regras', { pasta },
+      'Atualizar esta playlist para as regras novas?\n\n' +
+      '• As faixas que faltam passam a aceitar arquivos sem perda (WAV, FLAC, AIFF, ALAC) e MP3 320, e saem sempre em MP3 320; o original sem perda fica na pasta "Sem perda".\n' +
+      '• Faixas não achadas ganham buscas de reserva e nomes oficiais de catálogo (Deezer, MusicBrainz, Discogs), e voltam para a busca.\n' +
+      '• Faixas já prontas ficam como estão (inclusive em WAV).\n\n' +
+      'Antes de mudar, um backup é guardado dentro da pasta da playlist. Se uma rodada estiver em andamento, pause antes.') },
+    'Atualizar para as regras novas'));
 
   const avisos = [];
   if (d.cortada) avisos.push(el('div', { class: 'aviso' }, d.fonte === 'youtube'
     ? `O YouTube entrega os 100 primeiros vídeos da página: ${k.total} de ${d.total_publico} foram importados.`
     : `O Spotify só entrega as 100 primeiras faixas: ${k.total} de ${d.total_publico} foram importadas.`));
+  if (!d.regras_novas) avisos.push(el('div', { class: 'aviso' }, 'Esta playlist usa as regras antigas: não entrega em MP3 320, não aceita todos os formatos sem perda e não faz buscas extras nem consulta catálogos. O botão "Atualizar para as regras novas" muda isso, com backup.'));
   if (d.indisponiveis) avisos.push(el('div', { class: 'aviso' }, d.indisponiveis === 1
     ? '1 vídeo da playlist está indisponível no YouTube (removido ou bloqueado aqui) e ficou de fora.'
     : `${d.indisponiveis} vídeos da playlist estão indisponíveis no YouTube (removidos ou bloqueados aqui) e ficaram de fora.`));
