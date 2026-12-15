@@ -20,7 +20,7 @@ if [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; then
 fi
 
 echo "=============================================================="
-echo "  Soulseek Playlist: instalação"
+echo "  Garimpo Digital: instalação"
 echo "  Leva de 5 a 15 minutos. Deixe esta janela aberta até o fim."
 echo "=============================================================="
 echo "Baixando a versão mais nova do app…"

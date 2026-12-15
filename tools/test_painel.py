@@ -12,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import painel  # noqa: E402
 import painel_estado  # noqa: E402
+import playlist_import  # noqa: E402
 import retry_policy  # noqa: E402
 
 NOW = time.time()
@@ -64,13 +65,14 @@ class EstadoTests(unittest.TestCase):
             self.assertTrue(painel_estado.has_work(make_playlist(temp, 'Andando', ['completed_verified', 'pending'])))
 
 
-class ServerTests(unittest.TestCase):
+class ServerFixture:
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.base = Path(self.temp.name)
         self.root = make_playlist(self.base, statuses=['notfound', 'completed_verified'],
                                   output_dir=str(self.base / 'Prontas'))
         self.opened, self.imported = [], []
+        self.fresh = lambda: (_ for _ in ()).throw(AssertionError('lista_fetch não configurado'))
 
         def importer(base, link, destino):
             self.imported.append((link, destino))
@@ -93,7 +95,8 @@ class ServerTests(unittest.TestCase):
             def restart():
                 test.changed.append(('restart', None))
         self.painel = painel.Painel(self.base, None, port=0, chooser=lambda initial: '/Users/x/DJ',
-                                    opener=self.opened.append, importer=importer, conta=Conta)
+                                    opener=self.opened.append, importer=importer, conta=Conta,
+                                    lista_fetch=lambda *a, **k: test.fresh())
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), painel.make_handler(self.painel))
         self.painel.port = self.server.server_address[1]
         self.server.RequestHandlerClass = painel.make_handler(self.painel)
@@ -116,10 +119,13 @@ class ServerTests(unittest.TestCase):
         conn.close()
         return response.status, (json.loads(data) if response.getheader('Content-Type', '').startswith('application/json') else data)
 
+
+
+class ServerTests(ServerFixture, unittest.TestCase):
     def test_serves_page_and_state(self):
         status, page = self.call('GET', '/')
         self.assertEqual(status, 200)
-        self.assertIn(b'Soulseek Playlist', page)
+        self.assertIn(painel.NOME_APP.encode(), page)
         status, state = self.call('GET', '/api/estado')
         self.assertEqual(status, 200)
         self.assertEqual([p['pasta'] for p in state['playlists']], ['Minha'])
@@ -219,7 +225,7 @@ class FakeConta:
         self.restarts += 1
 
 
-class WorkerTests(unittest.TestCase):
+class WorkerFixture:
     def worker(self, base, logged=True, conta=None):
         runs = []
         def popen(command, **kwargs):
@@ -234,6 +240,9 @@ class WorkerTests(unittest.TestCase):
             worker.slskd['verificado_em'] = None
             worker.cycle()
 
+
+
+class WorkerTests(WorkerFixture, unittest.TestCase):
     def test_reconnects_automatically_with_saved_account_when_there_is_work(self):
         with tempfile.TemporaryDirectory() as temp:
             make_playlist(temp, 'A', ['pending'], authorized=True)
@@ -293,5 +302,347 @@ class WorkerTests(unittest.TestCase):
             self.assertEqual(runs, ['A'])
 
 
+
+class EdicaoServerTests(ServerFixture, unittest.TestCase):
+    """Editar, excluir, fonte da playlist e ícones (o setUp é o mesmo do ServerTests)."""
+
+    def catalog(self):
+        return json.loads((self.root / 'playlist.json').read_text())
+
+    def test_delete_requires_the_word_on_the_server_too(self):
+        for word in (None, '', 'sim', 'excluí'):
+            status, result = self.call('POST', '/api/excluir', {'pasta': 'Minha', 'posicao': 1, 'confirmacao': word})
+            self.assertEqual(status, 400)
+            self.assertIn('excluir', result['erro'])
+        self.assertFalse(any(t.get('excluded') for t in self.catalog()['tracks']))
+        status, result = self.call('POST', '/api/excluir', {'pasta': 'Minha', 'posicao': 1, 'confirmacao': ' Excluir '})
+        self.assertEqual((status, result), (200, {'ok': True, 'aplicado': True}))
+        self.assertTrue(self.catalog()['tracks'][0]['excluded'])
+        state = self.call('GET', '/api/playlist?pasta=Minha')[1]
+        self.assertEqual([f['posicao'] for f in state['faixas']], [2])
+        self.assertEqual((state['indicadores']['total'], state['excluidas']), (1, 1))
+        self.assertEqual(self.call('POST', '/api/excluir', {'pasta': 'Minha', 'posicao': 1, 'confirmacao': 'excluir'})[0], 400)
+        self.assertEqual(self.call('POST', '/api/excluir', {'pasta': 'Minha', 'posicao': 9, 'confirmacao': 'excluir'})[0], 404)
+        self.assertEqual(self.call('POST', '/api/excluir', {'pasta': 'Minha', 'posicao': '1', 'confirmacao': 'excluir'})[0], 400)
+
+    def test_edit_renames_and_sends_the_track_back_to_the_search(self):
+        status, result = self.call('POST', '/api/editar', {'pasta': 'Minha', 'posicao': 1,
+                                                           'artistas': 'Novo, Outro', 'titulo': 'Nome Certo'})
+        self.assertEqual((status, result), (200, {'ok': True, 'aplicado': True}))
+        track = self.catalog()['tracks'][0]
+        self.assertEqual((track['artists_display'], track['title']), ('Novo, Outro', 'Nome Certo'))
+        record = json.loads((self.root / 'progresso.json').read_text())['tracks']['1']
+        self.assertEqual(record['status'], 'pending')
+        faixa = self.call('GET', '/api/playlist?pasta=Minha')[1]['faixas'][0]
+        self.assertTrue(faixa['editada'])
+        status, result = self.call('POST', '/api/editar', {'pasta': 'Minha', 'posicao': 2, 'artistas': 'A', 'titulo': 'B'})
+        self.assertEqual(status, 400)
+        self.assertIn('pronta', result['erro'])
+        self.assertEqual(self.call('POST', '/api/editar', {'pasta': 'Minha', 'posicao': 1, 'artistas': '', 'titulo': 'B'})[0], 400)
+
+    def test_edit_while_the_runner_runs_is_queued(self):
+        with painel.runner.single_instance(self.root):
+            status, result = self.call('POST', '/api/editar', {'pasta': 'Minha', 'posicao': 1, 'artistas': 'A', 'titulo': 'B'})
+            self.assertEqual((status, result['aplicado']), (200, False))
+            faixa = self.call('GET', '/api/playlist?pasta=Minha')[1]['faixas'][0]
+            self.assertTrue(faixa['pendente'])
+        painel.edicoes.apply(self.root)
+        self.assertEqual(self.catalog()['tracks'][0]['title'], 'B')
+
+    def test_state_reports_the_source_and_review_before_the_first_run(self):
+        (self.base / 'Yt' / 'app').mkdir(parents=True)
+        (self.base / 'Yt' / 'playlist.json').write_text(json.dumps({'source': 'youtube', 'playlist_name': 'Yt', 'tracks': [
+            {'position': 1, 'source': 'youtube', 'source_id': 'v1', 'title': 'got house?', 'artists_display': '',
+             'version_requires_review': True, 'review_reason': 'sem_artista', 'youtube_title': 'got house?',
+             'youtube_url': 'https://www.youtube.com/watch?v=v1'}]}))
+        (self.base / 'Yt' / 'criterios_busca.json').write_text('{}')
+        state = self.call('GET', '/api/estado')[1]
+        self.assertEqual({p['pasta']: p['fonte'] for p in state['playlists']}, {'Minha': 'spotify', 'Yt': 'youtube'})
+        faixa = self.call('GET', '/api/playlist?pasta=Yt')[1]['faixas'][0]
+        self.assertEqual((faixa['grupo'], faixa['rotulo']), ('revisao', 'Revisar: sem artista'))
+        self.assertTrue(faixa['pode_editar'] and faixa['pode_excluir'])
+        self.assertEqual(faixa['link'], 'https://www.youtube.com/watch?v=v1')
+
+    def test_source_icons_are_optional_and_whitelisted(self):
+        self.assertEqual(self.call('GET', '/fontes/youtube.svg')[0], 404)
+        icons = Path(painel.FONTES)
+        created = not icons.exists()
+        icons.mkdir(parents=True, exist_ok=True)
+        try:
+            (icons / 'spotify.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
+            self.assertEqual(self.call('GET', '/api/estado')[1]['icones_fonte'], {'spotify': 'spotify.svg'})
+            status, body = self.call('GET', '/fontes/spotify.svg')
+            self.assertEqual(status, 200)
+            self.assertIn(b'<svg', body)
+            for path in ('/fontes/../painel.py', '/fontes/outro.svg', '/fontes/spotify.html'):
+                self.assertEqual(self.call('GET', path)[0], 404, path)
+        finally:
+            (icons / 'spotify.svg').unlink()
+            if created:
+                icons.rmdir()
+
+
+
+class AtualizarRegrasServerTests(ServerFixture, unittest.TestCase):
+    def test_old_playlist_can_be_updated_to_the_new_rules(self):
+        state = self.call('GET', '/api/playlist?pasta=Minha')[1]
+        self.assertFalse(state['regras_novas'])
+        status, result = self.call('POST', '/api/atualizar-regras', {'pasta': 'Minha'})
+        self.assertEqual((status, result['ok']), (200, True))
+        self.assertTrue(self.call('GET', '/api/playlist?pasta=Minha')[1]['regras_novas'])
+        self.assertTrue((self.root / 'app' / 'nomes_alternativos.py').is_file())
+        self.assertTrue(Path(result['backup']).is_dir())
+        page = (Path(painel.__file__).parent / 'painel' / 'index.html').read_text(encoding='utf-8')
+        self.assertIn('Atualizar para as regras novas', page)
+
+    def test_refused_during_a_round(self):
+        with painel.runner.single_instance(self.root):
+            status, result = self.call('POST', '/api/atualizar-regras', {'pasta': 'Minha'})
+        self.assertEqual(status, 400)
+        self.assertIn('Pausar', result['erro'])
+
+class CatalogosServerTests(ServerFixture, unittest.TestCase):
+    TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd'
+
+    def setUp(self):
+        super().setUp()
+        import io
+        from urllib.error import HTTPError
+        self.config = self.base / 'catalogos.json'
+        self.painel.catalogos_path = self.config
+
+        def opener(request, timeout=None):
+            if request.get_header('Authorization') != 'Discogs token=' + self.TOKEN:
+                raise HTTPError(request.full_url, 401, 'Unauthorized', {}, None)
+            return io.BytesIO(json.dumps({'username': 'persival'}).encode())
+        self.painel.catalogos_opener = opener
+
+    def test_token_is_checked_saved_privately_and_never_returned(self):
+        self.assertEqual(self.call('GET', '/api/estado')[1]['catalogos'], {'discogs': False, 'discogs_usuario': None})
+        status, result = self.call('POST', '/api/catalogos', {'discogs_token': '  ' + self.TOKEN + ' '})
+        self.assertEqual((status, result), (200, {'ok': True, 'discogs': True, 'discogs_usuario': 'persival'}))
+        self.assertEqual(oct(self.config.stat().st_mode & 0o777), '0o600')
+        estado = self.call('GET', '/api/estado')[1]
+        self.assertEqual(estado['catalogos'], {'discogs': True, 'discogs_usuario': 'persival'})
+        self.assertNotIn(self.TOKEN, json.dumps(estado))
+        self.assertEqual(self.call('POST', '/api/catalogos', {'remover': True})[1], {'ok': True, 'discogs': False})
+        self.assertFalse(self.config.exists())
+
+    def test_wrong_or_malformed_token_is_refused_and_nothing_is_saved(self):
+        status, result = self.call('POST', '/api/catalogos', {'discogs_token': 'Z' * 40})
+        self.assertEqual(status, 400)
+        self.assertIn('recusou', result['erro'])
+        for bad in ('', 'curto', 'com espaço ' * 4, None, 123):
+            self.assertEqual(self.call('POST', '/api/catalogos', {'discogs_token': bad})[0], 400)
+        self.assertFalse(self.config.exists())
+
+    def test_page_has_the_catalog_dialog(self):
+        page = (Path(painel.__file__).parent / 'painel' / 'index.html').read_text(encoding='utf-8')
+        self.assertIn('id="dlg-catalogos"', page)
+        self.assertIn('type="password"', page)
+
+class PalpiteServerTests(ServerFixture, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.yt = self.base / 'Yt'
+        (self.yt / 'app').mkdir(parents=True)
+        (self.yt / 'playlist.json').write_text(json.dumps({'source': 'youtube', 'playlist_name': 'Yt', 'tracks': [
+            {'position': 1, 'source': 'youtube', 'source_id': 'v1', 'title': 'Wait A Minute', 'artists_display': 'Ilkay Yeler',
+             'artists': [{'name': 'Ilkay Yeler'}], 'duration_ms': 0, 'version_requires_review': True,
+             'review_reason': 'sem_duracao', 'youtube_title': 'Ilkay Yeler - Wait A Minute'}]}))
+        (self.yt / 'criterios_busca.json').write_text('{}')
+        guess = {'artists': ['Ilkay Yeler'], 'artists_display': 'Ilkay Yeler', 'title': 'Wait A Minute',
+                 'duration_ms': 375000, 'fontes': ['Deezer']}
+        (self.yt / 'palpites.json').write_text(json.dumps({'faixas': {'1': {
+            'titulo': 'Wait A Minute', 'consultado_em': 1, 'palpite': guess}}}))
+
+    def test_guess_is_shown_and_accepted_with_one_click(self):
+        faixa = self.call('GET', '/api/playlist?pasta=Yt')[1]['faixas'][0]
+        self.assertEqual(faixa['palpite']['duration_ms'], 375000)
+        self.assertTrue(faixa['sem_duracao'])
+        status, result = self.call('POST', '/api/editar', {'pasta': 'Yt', 'posicao': 1, 'artistas': 'Ilkay Yeler',
+                                                           'titulo': 'Wait A Minute'})
+        self.assertEqual(status, 400)
+        self.assertIn('duração', result['erro'])
+        status, result = self.call('POST', '/api/editar', {'pasta': 'Yt', 'posicao': 1, 'artistas': ['Ilkay Yeler'],
+                                                           'titulo': 'Wait A Minute', 'duracao': 375000, 'palpite': True})
+        self.assertEqual((status, result['aplicado']), (200, True))
+        track = json.loads((self.yt / 'playlist.json').read_text())['tracks'][0]
+        self.assertEqual((track['duration_ms'], track['duration_from']), (375000, 'catalogo'))
+        self.assertEqual(track['accepted_guess']['fontes'], ['Deezer'])
+        faixa = self.call('GET', '/api/playlist?pasta=Yt')[1]['faixas'][0]
+        self.assertIsNone(faixa['palpite'])
+        self.assertEqual(faixa['duracao'], '6:15')
+
+    def test_typed_duration_is_accepted(self):
+        status, result = self.call('POST', '/api/editar', {'pasta': 'Yt', 'posicao': 1, 'artistas': 'Ilkay Yeler',
+                                                           'titulo': 'Wait A Minute', 'duracao': '6:20'})
+        self.assertEqual(status, 200)
+        track = json.loads((self.yt / 'playlist.json').read_text())['tracks'][0]
+        self.assertEqual((track['duration_ms'], track['duration_from']), (380000, 'usuario'))
+        self.assertNotIn('accepted_guess', track)
+        status, result = self.call('POST', '/api/editar', {'pasta': 'Minha', 'posicao': 1, 'artistas': 'A',
+                                                           'titulo': 'B', 'duracao': '99:99'})
+        self.assertEqual(status, 400)
+
+    def test_page_has_the_guess_button_and_duration_field(self):
+        page = self.call('GET', '/')[1].decode('utf-8')
+        self.assertIn('Usar palpite', page)
+        self.assertIn('editar-duracao', page)
+
+
+class WorkerEdicaoTests(WorkerFixture, unittest.TestCase):
+    def test_worker_asks_the_catalogs_for_guesses_in_every_playlist(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = make_playlist(temp, 'A', ['notfound'], authorized=False)
+            worker, runs = self.worker(temp)
+            seen = []
+            with mock.patch.object(painel.palpites, 'update', lambda r: seen.append(Path(r).name) or 0):
+                self.cycle_at(worker, 1000)
+            self.assertEqual(seen, ['A'])
+            with mock.patch.object(painel.palpites, 'update', side_effect=OSError('rede')):
+                self.cycle_at(worker, 2000)   # erro nos catálogos não derruba o ciclo
+            self.assertEqual(runs, [])
+
+    def test_worker_applies_pending_edits_even_on_playlists_not_started(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = make_playlist(temp, 'A', ['notfound', 'pending'], authorized=False)
+            painel.edicoes.request(root, {'op': 'excluir', 'position': 1})
+            worker, runs = self.worker(temp)
+            self.cycle_at(worker, 1000)
+            catalog = json.loads((root / 'playlist.json').read_text())
+            self.assertTrue(catalog['tracks'][0]['excluded'])
+            self.assertEqual(runs, [])
+
+
 if __name__ == '__main__':
     unittest.main()
+
+
+class ExcluirPlaylistServerTests(ServerFixture, unittest.TestCase):
+    def test_preview_does_not_delete(self):
+        status, r = self.call('POST', '/api/excluir-playlist-previa', {'pasta': self.root.name})
+        self.assertEqual((status, r['ok']), (200, True))
+        self.assertEqual(r['pasta'], self.root.name)
+        self.assertTrue(self.root.exists())
+
+    def test_requires_the_typed_word_and_the_files_choice(self):
+        for body in ({}, {'confirmacao': 'sim', 'apagar_arquivos': True}, {'confirmacao': 'excluir'}):
+            status, r = self.call('POST', '/api/excluir-playlist', dict(body, pasta=self.root.name))
+            self.assertEqual(status, 400, body)
+            self.assertTrue(self.root.exists())
+
+    def test_deletes_playlist_and_delivered_files(self):
+        (self.base / 'Prontas').mkdir(exist_ok=True)
+        pronto = self.base / 'Prontas' / 'a.mp3'
+        pronto.write_bytes(b'x')
+        data = json.loads((self.root / 'progresso.json').read_text())
+        next(iter(data['tracks'].values()))['final_path'] = str(pronto)
+        (self.root / 'progresso.json').write_text(json.dumps(data))
+        status, r = self.call('POST', '/api/excluir-playlist', {'pasta': self.root.name, 'confirmacao': 'excluir',
+                                                               'apagar_arquivos': True})
+        self.assertEqual((status, r['ok'], r['arquivos_apagados']), (200, True, 1))
+        self.assertFalse(self.root.exists() or pronto.exists())
+        self.assertEqual(self.call('GET', '/api/estado')[1]['playlists'], [])
+
+    def test_unknown_playlist_is_404(self):
+        status, _ = self.call('POST', '/api/excluir-playlist', {'pasta': 'Nada', 'confirmacao': 'excluir',
+                                                                 'apagar_arquivos': True})
+        self.assertEqual(status, 404)
+
+
+class AtualizarListaServerTests(ServerFixture, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.sp = self.base / 'Sp'
+        (self.sp / 'app').mkdir(parents=True)
+        tracks = [{'position': i, 'spotify_id': f'id{i}', 'title': f'F{i}', 'artists_display': 'A', 'artists': [{'name': 'A'}],
+                   'duration_ms': 1000} for i in (1, 2)]
+        (self.sp / 'playlist.json').write_text(json.dumps({'source': 'spotify', 'playlist_id': '37i9dQZF1DXcBWIGoYBM5M', 'playlist_name': 'Sp',
+                                                           'tracks': tracks}))
+        (self.sp / 'criterios_busca.json').write_text('{}')
+        (self.sp / 'progresso.json').write_text(json.dumps({'tracks': {
+            '1': {'position': 1, 'spotify_id': 'id1', 'status': 'completed_verified'},
+            '2': {'position': 2, 'spotify_id': 'id2', 'status': 'pending'}}}))
+
+    def fresh_catalog(self, ids):
+        tracks = [{'position': i, 'spotify_id': f'id{i}', 'title': f'F{i}', 'artists_display': 'A', 'artists': [{'name': 'A'}],
+                   'duration_ms': 1000} for i in ids]
+        return {'source': 'spotify', 'playlist_id': '37i9dQZF1DXcBWIGoYBM5M', 'tracks': tracks,
+                'expected_count_from_public_playlist': len(tracks), 'truncated_by_embed_limit': False}
+
+    def test_update_adds_new_tracks_and_reports_them(self):
+        self.fresh = lambda: (self.fresh_catalog([1, 2, 3]), {})
+        status, result = self.call('POST', '/api/atualizar-lista', {'pasta': 'Sp'})
+        self.assertEqual((status, result['ok'], result['novas'], result['sairam']), (200, True, 1, 0))
+        faixas = self.call('GET', '/api/playlist?pasta=Sp')[1]
+        self.assertEqual(len(faixas['faixas']), 3)
+        self.assertTrue(faixas['faixas'][2]['nova_na_lista'])
+        self.assertTrue(faixas['lista_verificada_em'])
+
+    def test_update_reports_source_errors_and_needs_header(self):
+        def broken():
+            raise playlist_import.ImportacaoError('A playlist está privada.')
+        self.fresh = broken
+        status, result = self.call('POST', '/api/atualizar-lista', {'pasta': 'Sp'})
+        self.assertEqual(status, 400)
+        self.assertIn('privada', result['erro'])
+        status, _ = self.call('POST', '/api/atualizar-lista', {'pasta': 'Sp'}, headers={'X-Painel': ''})
+        self.assertNotEqual(status, 200)
+
+    def test_importing_an_existing_playlist_offers_the_update_instead_of_duplicating(self):
+        status, result = self.call('POST', '/api/importar', {'link': 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M', 'destino': '/x'})
+        self.assertEqual((status, result['ok'], result['existente']), (200, False, 'Sp'))
+        self.assertEqual(self.imported, [])
+
+
+class PaginaTests(unittest.TestCase):
+    def test_import_warns_that_nothing_was_downloaded_and_points_to_the_button(self):
+        html = (Path(__file__).parent / 'painel' / 'index.html').read_text(encoding='utf-8')
+        for text in ('id="dlg-iniciar"', 'Nada foi baixado ainda', 'perguntarIniciar(r)', 'falta iniciar os downloads',
+                     'ainda não começou a baixar'):
+            self.assertIn(text, html)
+
+
+class AjudaTests(ServerFixture, unittest.TestCase):
+    def get(self, path):
+        conn = HTTPConnection('127.0.0.1', self.painel.port, timeout=5)
+        conn.request('GET', path, headers={'Host': f'127.0.0.1:{self.painel.port}'})
+        res = conn.getresponse()
+        return res.status, res.read().decode('utf-8')
+
+    def test_guide_is_served_with_the_product_name_everywhere(self):
+        for path in ('/ajuda', '/'):
+            status, html = self.get(path)
+            self.assertEqual(status, 200)
+            self.assertNotIn('{{NOME}}', html)
+            self.assertIn(painel.NOME_APP, html)
+        status, html = self.get('/ajuda')
+        for section in ('visao', 'passos', 'spotify', 'youtube', 'catalogos', 'formatos', 'estados', 'soulseek', 'duvidas'):
+            self.assertIn(f'id="{section}"', html)
+            self.assertIn(f'href="#{section}"', html)
+
+    def test_panel_has_the_help_button_overlay_and_first_time_card(self):
+        html = (Path(__file__).parent / 'painel' / 'index.html').read_text(encoding='utf-8')
+        for text in ('id="ajuda-abrir"', 'id="dlg-ajuda"', '← Voltar ao painel', "history.pushState({ ajuda: true }", "'popstate'",
+                     'Primeira vez aqui?', 'data-ajuda="catalogos"'):
+            self.assertIn(text, html)
+
+    def test_numbers_in_the_guide_match_the_code(self):
+        import youtube_import
+        import retry_policy
+        import runner
+        here = Path(__file__).resolve().parent   # no repositório o modelo fica em ../templates; instalado, em tools/templates
+        template_file = next(f for f in (here / 'templates' / 'criterios_busca.json', here.parent / 'templates' / 'criterios_busca.json') if f.is_file())
+        template = json.loads(template_file.read_text())
+        html = painel.render_page(painel.AJUDA).decode('utf-8')
+        self.assertIn(f'{youtube_import.PAGE_LIMIT} primeiras', html)
+        self.assertIn(f'{youtube_import.PAGE_LIMIT} primeiros', html)
+        self.assertIn(f'{youtube_import.UPLOAD_TOLERANCE_MS // 1000} s', html)
+        self.assertIn(f'{youtube_import.TOPIC_TOLERANCE_MS // 1000} s', html)
+        self.assertIn(f'{youtube_import.LONG_VIDEO_MS // 60000} min', html)
+        self.assertIn(f'{template["trocar_fila_parada_minutos"]} minutos', html)
+        self.assertIn(f'{runner.STALLED_USER_SECONDS // 3600} horas', html)
+        self.assertIn(f'{retry_policy.WINDOW_SECONDS // 86400} dias', html)
+        self.assertIn('30 min, 1 h, 2 h, 4 h e depois a cada 6 h', html)
+        self.assertEqual([s // 60 for s in retry_policy.SCHEDULE_SECONDS], [30, 60, 120, 240, 360])

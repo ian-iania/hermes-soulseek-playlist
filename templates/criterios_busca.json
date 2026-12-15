@@ -4,32 +4,34 @@
   "playlist_id": "PREENCHER_ID_DA_PLAYLIST_NO_SPOTIFY",
   "playlist_name": "PREENCHER_NOME_DA_PASTA",
   "format_preference": [
-    "MP3_CBR_320",
     "WAV",
-    "AIFF"
+    "FLAC",
+    "AIFF",
+    "ALAC",
+    "MP3_CBR_320"
   ],
   "search_query_strategy": "broad_artist_core",
   "search_response_limit": 50,
   "allowed_formats": [
-    "MP3",
     "WAV",
-    "AIFF"
+    "FLAC",
+    "AIFF",
+    "ALAC",
+    "MP3"
   ],
   "excluded_formats": [
-    "FLAC",
-    "ALAC",
     "AAC",
     "OGG",
     "OPUS",
     "WMA",
-    "DSD"
+    "DSD",
+    "MP3_ABAIXO_DE_320"
   ],
   "fallback_only_after_previous_tier_search_completes": true,
   "delivery": {
     "mp3_output_format": "MP3",
-    "lossless_output_format": "WAV",
+    "lossless_output_format": "MP3_320_E_ORIGINAL_SEM_PERDA",
     "preserve_downloaded_originals": true,
-    "decode_aiff_to_wav": true,
     "portable_copy_profile": {
       "codec": "pcm_s16le",
       "sample_rate_hz": 44100,
@@ -37,7 +39,10 @@
       "status": "conservative_provisional_profile_until_device_model_known",
       "resolution_changes_must_be_logged": true,
       "dither_when_reducing_bit_depth": true
-    }
+    },
+    "output_format": "mp3_320",
+    "keep_lossless_original": true,
+    "lossless_subfolder": "Sem perda"
   },
   "mp3": {
     "required_bitrate_kbps": 320,
@@ -61,5 +66,8 @@
   "library_precheck": {
     "source": null,
     "matches_skipped": 0
-  }
+  },
+  "buscas_extras": true,
+  "nomes_alternativos": true,
+  "trocar_fila_parada_minutos": 30
 }

@@ -59,6 +59,78 @@ def build_search_queries(track):
     return queries
 
 
+EDIT_REQUEST_FILE = 'EDICOES.json'   # pedido de edição/exclusão do painel (ver edicoes.py)
+RETRY_REQUEST_FILE = 'REBUSCAR.json'  # pedido de "rebuscar agora" (ver retry_policy.py)
+
+
+def track_identity(track):
+    """Campo e valor que identificam a faixa no progresso.json.
+
+    Spotify continua com ``spotify_id`` (progresso antigo intacto); outras fontes
+    (YouTube) usam ``source_id``."""
+    if track.get('spotify_id'):
+        return 'spotify_id', track['spotify_id']
+    return 'source_id', track.get('source_id')
+
+
+def record_identity(record):
+    return record.get('spotify_id') or record.get('source_id')
+
+
+def external_id(track):
+    """Identificador mostrado no slskd para o download."""
+    field, value = track_identity(track)
+    if field == 'spotify_id':
+        return 'spotify:track:' + value
+    source = track.get('source') or 'externo'
+    return f'{source}:video:{value}' if source == 'youtube' else f'{source}:{value}'
+
+
+def duration_tolerance_seconds(track):
+    from matching import duration_tolerance_ms
+    return duration_tolerance_ms(track) / 1000
+
+
+def reading_track(track, candidate):
+    """A faixa como o arquivo escolhido a leu (artista/título trocados quando o
+    matching casou pela leitura alternativa de um título de vídeo)."""
+    if (candidate or {}).get('reading') == 'alternate':
+        from matching import alternate_track
+        flipped = alternate_track(track)
+        if flipped is not None:
+            return flipped
+    if (candidate or {}).get('reading') == 'alternativa':
+        alternatives = track.get('alternativas') or []
+        index = candidate.get('alternativa')
+        if isinstance(index, int) and 0 <= index < len(alternatives):
+            return alternative_track(track, alternatives[index])
+    return track
+
+
+def alternative_track(track, alternative):
+    """A faixa com o nome alternativo (oficial) de um catálogo; duração da faixa original."""
+    return dict(track, title=alternative['title'], artists=alternative.get('artists') or [],
+                artists_display=alternative.get('artists_display') or '', alternate_reading=None,
+                alternativas=None, version_requires_review=False)
+
+
+STALLED_USER_SECONDS = 24 * 3600   # usuário que deixou a fila parada vai para o fim da lista por 24 h
+
+
+def queue_switch_seconds(criteria):
+    """Minutos sem nenhum byte numa fila remota antes de trocar de usuário (só nas regras novas)."""
+    value = (criteria or {}).get('trocar_fila_parada_minutos')
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        return None
+    return value * 60
+
+
+def stalled_users(record, now):
+    """Usuários que deixaram esta faixa parada na fila nas últimas 24 h."""
+    return {item.get('usuario') for item in record.get('usuarios_parados') or []
+            if now - float(item.get('em') or 0) < STALLED_USER_SECONDS}
+
+
 @contextmanager
 def single_instance(root):
     root = Path(root)
@@ -178,7 +250,7 @@ class ApiClient:
             'id': batch_id, 'searchId': search_id, 'username': candidate['username'],
             'files': [{'filename': candidate['filename'], 'size': candidate['size']}],
             'options': {'destination': f"{self.playlist_folder}/{track['position']:03d}",
-                        'externalId': 'spotify:track:' + track['spotify_id']}}
+                        'externalId': external_id(track)}}
         self.request('POST', 'transfers/downloads/batches', payload)
         return self.batch(batch_id)
 
@@ -251,21 +323,24 @@ class AudioValidator:
                               check=True, capture_output=True, text=True, timeout=300)
         return result.stdout.strip()
 
-    def deliver(self, source, candidate, track, output_dir, profile, existing=None):
+    def deliver(self, source, candidate, track, output_dir, profile, existing=None, delivery=None):
         source = Path(source)
         info = self.validate(source, candidate, track)
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
         name = f"{track['position']:03d} - {track.get('artists_display', '')} - {track['title']}"
         name = re.sub(r'[\x00-\x1f/\\\\:]', '_', name)[:200]
-        target = output_dir / (name + ('.mp3' if info['format'] == 'MP3' else '.wav'))
+        # Entrega "mp3_320" (playlists novas): tudo sai em MP3 320; fonte sem perda é
+        # convertida e o original vai para a subpasta "Sem perda". Sem isso: WAV, como sempre.
+        mp3_out = (delivery or {}).get('output_format') == 'mp3_320' or info['format'] == 'MP3'
+        target = output_dir / (name + ('.mp3' if mp3_out else '.wav'))
         source_hash = self.file_hash(source)
         if existing and existing.get('final_path'):
             target = Path(existing['final_path'])
             if target.resolve().parent != output_dir.resolve() or not target.is_file() or target.is_symlink():
                 raise ValueError('Caminho final fora do destino ou ausente')
             final_hash = self.file_hash(target)
-            final_info = self.validate(target, {'format': 'MP3' if info['format'] == 'MP3' else 'WAV',
+            final_info = self.validate(target, {'format': 'MP3' if target.suffix.lower() == '.mp3' else 'WAV',
                                                 'size': target.stat().st_size}, track)
             if existing.get('source_sha256') and existing.get('final_sha256'):
                 if existing['source_sha256'] != source_hash or existing['final_sha256'] != final_hash:
@@ -286,6 +361,11 @@ class AudioValidator:
         try:
             if info['format'] == 'MP3':
                 shutil.copyfile(source, partial)
+            elif mp3_out:   # sem perda -> MP3 320 CBR (nunca a partir de outro MP3)
+                command = [self.ffmpeg, '-v', 'error', '-xerror', '-y', '-i', str(source), '-map', '0:a:0', '-vn',
+                           '-c:a', 'libmp3lame', '-b:a', '320k', '-ar', '44100', '-ac', '2',
+                           '-id3v2_version', '3', '-f', 'mp3', str(partial)]
+                self.command(command, check=True, capture_output=True, text=True, timeout=300)
             else:
                 command = [self.ffmpeg, '-v', 'error', '-xerror', '-y', '-i', str(source), '-map', '0:a:0', '-vn']
                 if info['bits'] > 16:
@@ -293,20 +373,34 @@ class AudioValidator:
                 command += ['-c:a', profile['codec'], '-ar', str(profile['sample_rate_hz']),
                             '-ac', str(profile['channels']), str(partial)]
                 self.command(command, check=True, capture_output=True, text=True, timeout=300)
-            final_info = self.validate(partial, {'format': 'MP3' if info['format'] == 'MP3' else 'WAV',
+            final_info = self.validate(partial, {'format': 'MP3' if mp3_out else 'WAV',
                                                   'size': partial.stat().st_size}, track)
-            if info['format'] != 'MP3' and (final_info['codec'] != profile['codec'] or
+            if not mp3_out and (final_info['codec'] != profile['codec'] or
                     final_info['sample_rate'] != profile['sample_rate_hz'] or final_info['channels'] != profile['channels']):
                 raise ValueError('WAV final não corresponde ao perfil')
             os.replace(partial, target)
         finally:
             partial.unlink(missing_ok=True)
-        return {'source_path': str(source), 'final_path': str(target), 'source_sha256': source_hash,
-                'final_sha256': self.file_hash(target), 'source_audio': info, 'final_audio': final_info,
-                'converted': info['format'] != 'MP3',
-                'conversion': {'command': ' '.join(command), 'profile': profile,
-                               'resolution_changed': info['bits'] != 16 or info['sample_rate'] != profile['sample_rate_hz'],
-                               'compatibility': 'provisional_XDJ_model_unknown'}}
+        lossless = None
+        if mp3_out and info['format'] != 'MP3' and (delivery or {}).get('keep_lossless_original', True):
+            folder = output_dir / str((delivery or {}).get('lossless_subfolder') or 'Sem perda')
+            folder.mkdir(parents=True, exist_ok=True)
+            copy = folder / (name + source.suffix.lower())
+            if not copy.exists():
+                partial_copy = copy.with_name(copy.stem + '.partial' + copy.suffix)
+                shutil.copyfile(source, partial_copy)
+                os.replace(partial_copy, copy)
+            lossless = {'path': str(copy), 'format': info['format'], 'sample_rate': info['sample_rate'], 'bits': info['bits']}
+        result = {'source_path': str(source), 'final_path': str(target), 'source_sha256': source_hash,
+                  'final_sha256': self.file_hash(target), 'source_audio': info, 'final_audio': final_info,
+                  'converted': info['format'] != 'MP3',
+                  'conversion': {'command': ' '.join(command), 'profile': profile,
+                                 'resolution_changed': info['bits'] != 16 or info['sample_rate'] != profile['sample_rate_hz'],
+                                 'compatibility': 'provisional_XDJ_model_unknown'}}
+        if delivery is not None:   # só no modo novo: o registro das playlists antigas não muda
+            result['conversion']['output'] = 'mp3_320' if mp3_out else 'wav'
+            result['lossless_copy'] = lossless
+        return result
 
     def probe(self, path):
         result = self.command([self.ffprobe, '-v', 'error', '-show_streams', '-show_format',
@@ -324,7 +418,7 @@ class AudioValidator:
         stream = streams[0]
         codec = stream.get('codec_name', '')
         duration = float(stream.get('duration') or data.get('format', {}).get('duration') or 0)
-        if not duration or abs(duration - track['duration_ms'] / 1000) > 6:
+        if not duration or abs(duration - track['duration_ms'] / 1000) > duration_tolerance_seconds(track):
             raise ValueError('Duração não corresponde à versão exata')
         rate = int(stream.get('sample_rate') or 0)
         bits = int(stream.get('bits_per_raw_sample') or stream.get('bits_per_sample') or 0)
@@ -345,8 +439,10 @@ class AudioValidator:
 
 class Runner:
     def __init__(self, root, tracks, criteria, api=None, matcher=None, validator=None,
-                 clock=time.time, sleep=time.sleep, max_outstanding=8, stall_timeout=180, max_wait=600):
+                 clock=time.time, sleep=time.sleep, max_outstanding=8, stall_timeout=180, max_wait=600,
+                 alternatives=None):
         self.root, self.tracks, self.criteria = Path(root), tracks, criteria
+        self.alternatives = alternatives  # fornecedor de nomes alternativos (padrão: catálogos)
         self.api, self.matcher = api, matcher
         self.disconnected = False
         if isinstance(self.api, ApiClient):
@@ -369,6 +465,7 @@ class Runner:
         if output_dir and not Path(output_dir).expanduser().is_absolute():
             raise ValueError('output_dir deve ser um caminho absoluto')
         self.output_dir = Path(output_dir).expanduser() if output_dir else self.root / 'Prontas para Rekordbox'
+        self.switch_after = queue_switch_seconds(criteria)
         self.stopped = False
 
     def summary(self, records):
@@ -410,8 +507,13 @@ class Runner:
             selected = [track for track in self.tracks if int(track['position']) in requested]
         if limit is not None:
             selected = selected[:limit]
-        records = {str(t['position']): {'position': t['position'], 'spotify_id': t['spotify_id'],
-                   'status': 'needs_review' if t.get('version_requires_review') else 'dry_run'} for t in self.tracks}
+        records = {}
+        for t in self.tracks:
+            field, value = track_identity(t)
+            records[str(t['position'])] = {
+                'position': t['position'], field: value,
+                'status': ('skipped_by_user' if t.get('excluded') or t.get('removed_from_source') else
+                           'needs_review' if t.get('version_requires_review') else 'dry_run')}
         if not download:
             selected_positions = {int(track['position']) for track in selected}
             for track in self.tracks:
@@ -428,7 +530,7 @@ class Runner:
         if saved_path.exists():
             saved = json.loads(saved_path.read_text(encoding='utf-8'))
             for key, record in saved['tracks'].items():
-                if key not in records or record['spotify_id'] != records[key]['spotify_id']:
+                if key not in records or record_identity(record) != record_identity(records[key]):
                     raise ValueError('Playlist mudou; progresso não corresponde')
                 records[key] = record
         seed_path = self.root / 'primeiro_download.json'
@@ -452,6 +554,12 @@ class Runner:
             if self.stop_requested():
                 break
             record = records[str(track['position'])]
+            if track.get('excluded') or track.get('removed_from_source'):  # excluída no painel / saiu da playlist
+                record['skip_download'] = True
+                record['removed_by_user' if track.get('excluded') else 'removed_from_source'] = True
+                if record['status'] != 'completed_verified':
+                    record['status'] = 'skipped_by_user'
+                continue
             if record.get('exists_in_other_library'):
                 record['skip_download'] = True
                 if record['status'] != 'completed_verified':
@@ -466,7 +574,8 @@ class Runner:
                 continue
             if record.get('batch_id'):
                 self.poll(track, record)
-                continue
+                if record.get('batch_id') or record['status'] != 'ready_pending':
+                    continue   # só segue quando trocou de usuário (fila parada): enfileira o próximo já
             if record['status'] == 'pending':
                 try:
                     pool = self.find_candidates(track)
@@ -519,7 +628,9 @@ class Runner:
         return bool(check) and check() is False
 
     def stop_requested(self):
-        return self.stopped or (self.root / 'PARAR').exists()
+        # Um pedido do painel (editar/excluir ou rebuscar agora) encerra a rodada para ser aplicado logo.
+        return (self.stopped or (self.root / 'PARAR').exists() or (self.root / EDIT_REQUEST_FILE).exists()
+                or (self.root / RETRY_REQUEST_FILE).exists())
 
     @staticmethod
     def active(record):
@@ -542,6 +653,9 @@ class Runner:
                 remaining = [c for c in record['candidates']
                              if c['format'].upper() in self.format_preference
                              and (c['username'], c['filename']) not in attempted]
+                if record.get('usuarios_parados'):   # quem deixou a fila parada fica por último (ordem estável)
+                    stalled = stalled_users(record, self.clock())
+                    remaining.sort(key=lambda c: c['username'] in stalled)
                 safe = [c for c in remaining if not self.source_path(track, c).exists() and
                         not self.source_path(track, c).is_symlink()]
                 if remaining and not safe:
@@ -582,7 +696,7 @@ class Runner:
         snapshot['updated_at'] = self.clock()
         atomic_json(self.root / 'progresso.json', snapshot)
         buffer = io.StringIO(newline='')
-        fields = ['position', 'spotify_id', 'status', 'download_verified', 'converted', 'final_path',
+        fields = ['position', 'spotify_id'] + (['source_id'] if any('source_id' in r for r in self.records.values()) else []) + ['status', 'download_verified', 'converted', 'final_path',
                   'exists_in_other_library', 'skip_download', 'external_library_source', 'external_library_rows']
         writer = csv.DictWriter(buffer, fields, extrasaction='ignore')
         writer.writeheader()
@@ -610,8 +724,12 @@ class Runner:
         query_suffix = {'MP3': 'mp3 320', 'WAV': 'wav', 'FLAC': 'flac',
                         'AIFF': 'aiff', 'ALAC': 'alac'}
 
+        used_queries = []
+        self._responses_by_query = {}   # buscas de reserva e nomes alternativos reaproveitam respostas idênticas
+
         def batch(query, attempt, expected_format=None):
             nonlocal complete
+            used_queries.append(query)
             attempt_prefix = Path(str(prefix) + f'-attempt{attempt}')
             caches = [prefix, attempt_prefix] if attempt == 1 else [attempt_prefix]
             result = None
@@ -635,6 +753,8 @@ class Runner:
             if result is None:
                 result = self.api.search(query, attempt_prefix, sleep=self.sleep,
                                          response_limit=self.search_response_limit)
+            if result['state'].get('isComplete'):
+                self._responses_by_query[query] = result
             complete = complete and bool(result['state'].get('isComplete'))
             if complete:
                 pool.extend(dict(self.compact(c), search_id=result['id'])
@@ -665,7 +785,94 @@ class Runner:
         unique = {}
         for candidate in pool:
             unique.setdefault((candidate['username'], candidate['filename'], candidate['size']), candidate)
+        result = list(unique.values())
+        # Só em playlists criadas com os critérios novos (as antigas seguem como sempre).
+        # Vídeo do YouTube: o título é escrito à mão, então o nome do catálogo vem logo depois do
+        # original; no Spotify o nome já é o da gravadora e o catálogo fica por último.
+        steps = [('buscas_extras', lambda: self.extra_searches(track, used_queries)),
+                 ('nomes_alternativos', lambda: self.alternative_names(track))]
+        if track.get('source') == 'youtube':
+            steps.reverse()
+        for flag, step in steps:
+            if not result and self.criteria.get(flag) is True:
+                result = step()
+        return result
+
+    def search_and_match(self, match_track, query, tag, **mark):
+        """Uma busca a mais no Soulseek (com cache conferido pelo texto) e o matching."""
+        prefix = self.root / 'buscas' / f"{match_track['position']:03d}-{tag}"
+        paths = [Path(str(prefix) + suffix) for suffix in ('-state.json', '-responses.json', '-request.json')]
+        cache = getattr(self, '_responses_by_query', None)
+        if cache is None:
+            cache = self._responses_by_query = {}
+        result = cache.get(query)   # mesma busca já feita nesta rodada: não pergunta de novo ao Soulseek
+        if result is None and all(path.exists() for path in paths):
+            state = json.loads(paths[0].read_text(encoding='utf-8'))
+            if state.get('isComplete') and json.loads(paths[2].read_text(encoding='utf-8')).get('searchText') == query:
+                result = {'id': state['id'], 'state': state,
+                          'responses': json.loads(paths[1].read_text(encoding='utf-8'))}
+        if result is None:
+            result = self.api.search(query, prefix, sleep=self.sleep, response_limit=self.search_response_limit)
+        if not result['state'].get('isComplete'):
+            return []
+        cache[query] = result
+        found = [dict(self.compact(c), search_id=result['id'], **mark)
+                 for c in self.matcher(match_track, result['responses'])
+                 if c['format'].upper() in self.format_preference]
+        tiers = {name: i for i, name in enumerate(self.format_preference)}
+        found.sort(key=lambda c: (tiers[c['format'].upper()], c['rank']))
+        unique = {}
+        for candidate in found:
+            unique.setdefault((candidate['username'], candidate['filename'], candidate['size']), candidate)
         return list(unique.values())
+
+    def extra_searches(self, track, used_queries):
+        """Buscas de reserva: sem pontuação, título curto, segundo artista."""
+        import nomes_alternativos
+        for index, query in enumerate(nomes_alternativos.fallback_queries(track, used_queries), start=1):
+            found = self.search_and_match(track, query, f'extra{index}')
+            if found:
+                return found
+        return []
+
+    def alternative_names(self, track):
+        """Nomes de catálogo (Deezer, MusicBrainz, Discogs), cada um validado no Soulseek."""
+        import nomes_alternativos
+        alternatives = track.get('alternativas')
+        if alternatives is None:   # consulta os catálogos uma vez por faixa
+            try:
+                alternatives = (self.alternatives or nomes_alternativos.suggest)(track)
+            except Exception:
+                alternatives = []
+            track['alternativas'] = alternatives
+            track['alternativas_consultadas_em'] = self.clock()
+            self.persist_track(track)
+        found = []
+        for index, alternative in enumerate(alternatives[:nomes_alternativos.MAX_ALTERNATIVES]):
+            if not nomes_alternativos.plausible(alternative, track):
+                alternative['verificada'] = False   # sugestão guardada por uma regra mais antiga: não usa
+                continue
+            found = self.search_and_match(alternative_track(track, alternative), nomes_alternativos.query_for(alternative),
+                                          f'alt{index + 1}', reading='alternativa', alternativa=index)
+            alternative['verificada'] = bool(found)
+            if found:
+                break
+        if alternatives:
+            self.persist_track(track)
+        return found
+
+    def persist_track(self, track):
+        """Grava no playlist.json o que a faixa aprendeu (nomes alternativos). Roda com o lock."""
+        path = self.root / 'playlist.json'
+        try:
+            catalog = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return
+        for index, item in enumerate(catalog.get('tracks') or []):
+            if item.get('position') == track['position']:
+                catalog['tracks'][index] = track
+                atomic_json(path, catalog)
+                return
 
     def poll(self, track, record):
         try:
@@ -686,6 +893,37 @@ class Runner:
             return
         self.apply_batch(track, record, batch)
         self.save()
+
+    def switch_user(self, track, record):
+        """Fila remota parada sem nenhum byte e outro usuário com o arquivo: cancela e
+        passa para o próximo candidato. Devolve True se trocou."""
+        stuck = record['candidate'].get('username')
+        attempted = {(a['candidate']['username'], a['candidate']['filename']) for a in record.get('attempts', [])}
+        avoid = stalled_users(record, self.clock()) | {stuck}
+        others = [c for c in record.get('candidates') or []
+                  if c['format'].upper() in self.format_preference and c['username'] not in avoid
+                  and (c['username'], c['filename']) not in attempted]
+        cancel = getattr(self.api, 'cancel', None)
+        if not others or len(attempted) >= 4 or cancel is None or not record.get('transfer_id'):
+            return False
+        try:
+            cancel(stuck, record['transfer_id'])
+        except ApiError as exc:
+            if exc.status != 404:
+                return False   # não conseguiu cancelar: não arrisca baixar a faixa duas vezes
+        except Exception:
+            return False
+        now = self.clock()
+        record.setdefault('usuarios_parados', []).append(
+            {'usuario': stuck, 'em': now, 'arquivo': record['candidate'].get('filename')})
+        record.setdefault('errors', []).append(
+            {'phase': 'fila_parada', 'reason': f'{stuck} sem enviar nada; trocando de usuário'})
+        record['trocas_de_usuario'] = int(record.get('trocas_de_usuario') or 0) + 1
+        for key in ('batch_id', 'transfer_id', 'transfer_state', 'bytes_transferred', 'enqueue_confirmed',
+                    'last_progress_at', 'error_type'):
+            record.pop(key, None)
+        record['status'] = 'ready_pending'
+        return True
 
     def source_path(self, track, candidate):
         filename = candidate['filename'].replace('\\', '/').rsplit('/', 1)[-1]
@@ -714,13 +952,17 @@ class Runner:
             return
         if 'Succeeded' not in state or 'Completed' not in state:
             elapsed = self.clock() - record.setdefault('last_progress_at', self.clock())
+            if (not transferred and self.switch_after is not None and elapsed >= self.switch_after
+                    and self.switch_user(track, record)):
+                return
             record['status'] = 'queued_pending' if elapsed >= self.stall_timeout else 'downloading' if transferred else 'queued'
             return
         source = self.source_path(track, candidate)
         profile = self.criteria['delivery']['portable_copy_profile']
         try:
-            result = self.validator.deliver(source, candidate, track, self.output_dir,
-                                            profile, existing=record if record.get('final_path') else None)
+            kwargs = {'delivery': self.criteria['delivery']} if self.criteria['delivery'].get('output_format') else {}
+            result = self.validator.deliver(source, candidate, reading_track(track, candidate), self.output_dir,
+                                            profile, existing=record if record.get('final_path') else None, **kwargs)
         except Exception as exc:
             self.fail_candidate(record, 'validation_failed', type(exc).__name__)
             return

@@ -9,7 +9,7 @@ O painel tem um link **Problemas?** no topo que abre esta página.
 ```mermaid
 flowchart TD
     A[Algo não funciona] --> B{O que diz o topo do painel?}
-    B -->|slskd fora do ar| C[Abra o app Soulseek Playlist de novo]
+    B -->|slskd fora do ar| C[Abra o app Garimpo Digital de novo]
     B -->|Conta desconectada| D{A mesma conta está aberta<br/>em outro programa Soulseek?}
     D -->|Sim| E[Feche o outro programa<br/>e clique em Reconectar]
     D -->|Não| F[Conta Soulseek: confira nome e senha<br/>ou crie outro nome]
@@ -65,7 +65,7 @@ Clique em **Conta Soulseek** e informe nome e senha.
 
 O slskd é o programa que conversa com a rede Soulseek. Ele para quando o Mac é desligado ou quando alguém o encerra.
 
-**O que fazer:** feche a aba do painel e abra o app **Soulseek Playlist** de novo (Command + espaço, digite `Soulseek Playlist`, Enter).
+**O que fazer:** feche a aba do painel e abra o app **Garimpo Digital** de novo (Command + espaço, digite `Garimpo Digital`, Enter).
 
 ### Ver o que o slskd registrou
 
@@ -112,6 +112,55 @@ Use o link da playlist: no Spotify, **"…"** → **Compartilhar** → **Copiar 
 
 ---
 
+## Importação do YouTube
+
+Do YouTube o app só lê a lista de vídeos (título, canal e duração); as músicas vêm sempre do Soulseek.
+
+### "Playlist não encontrada: o YouTube só mostra a lista se ela for pública ou não listada"
+
+**O que fazer:** no YouTube, abra a playlist, clique no lápis (ou em **"…"**) e mude a visibilidade para **Pública** ou **Não listada**. Importe de novo. Depois pode voltar a privada.
+
+"Gostei", "Assistir mais tarde" e as listas da biblioteca são sempre privadas: copie os vídeos para uma playlist sua.
+
+### "Este link é de um vídeo, não de uma playlist" / "Mix automático"
+
+Use o link da própria playlist (`youtube.com/playlist?list=…`). Um "Mix" (link com `list=RD…`) é gerado pelo YouTube e muda a cada vez: salve os vídeos numa playlist sua e use o link dela.
+
+### "N vídeos indisponíveis ficaram de fora"
+
+Vídeos apagados, privados ou bloqueados no Brasil não aparecem para quem não está logado. Canais oficiais ("Artista - Topic") às vezes são bloqueados por região. Nada a fazer no app; se quiser a música, adicione-a de novo à playlist (por outro vídeo) e importe de novo, ou ponha o nome numa playlist do Spotify.
+
+### Muitas faixas em "Revisar"
+
+O título de um vídeo é texto livre. O app separa artista e título quando o vídeo segue o padrão "Artista - Título"; os outros ficam em **Revisar** e não são buscados. Para cada um:
+- **Usar palpite:** quando os catálogos reconhecem o vídeo, a faixa mostra "Palpite: Artista – Título". Um clique aplica o palpite (com a duração do catálogo, se o vídeo não tem duração) e a faixa volta para a busca.
+- **Editar:** informe artista e título (mantenha a versão, como "(Original Mix)"). Se o vídeo não informa a duração, preencha também a duração (minutos:segundos); sem ela não dá para conferir o arquivo. A faixa volta para a fila com o novo nome.
+- **Excluir:** para vídeos que não são música (ou sets inteiros). Digite `excluir` e aperte **Enter**.
+
+Vídeos com mais de 20 minutos vão para "Revisar" porque costumam ser sets, não faixas.
+
+### Faixa achada com artista e título invertidos
+
+Alguns vídeos vêm como "Título - Artista". O app testa as duas leituras com o mesmo resultado de busca e mostra "achada com artista e título invertidos" no detalhe. O arquivo pronto sai com o nome na ordem certa.
+
+### "O formato da página do YouTube mudou"
+
+O app parou para não importar a lista pela metade (leu menos vídeos do que o YouTube anuncia). Avise quem mantém o projeto e, depois da correção, atualize colando de novo a linha de instalação.
+
+### Faixa "não encontrada" mesmo existindo no YouTube
+
+As causas mais comuns, em ordem: o Soulseek só tem a música em MP3 abaixo de 320 (recusado de propósito); existe outra versão com outra duração (radio edit; recusada de propósito); o nome no vídeo é diferente do oficial. Para o último caso o app procura o nome oficial no Deezer, no MusicBrainz e, com token, no Discogs (botão **Catálogos**). Se ainda assim não achar, use **Editar** com o nome que aparece no Discogs ou no Beatport.
+
+---
+
+## Editar e excluir faixas
+
+- **"Esta faixa está na fila ou baixando"**: só dá para editar uma faixa que não está em andamento. Espere terminar ou falhar, ou exclua.
+- **"A alteração entra assim que a rodada terminar"**: a playlist estava numa rodada de downloads. A faixa mostra "alteração pendente" até ser aplicada (em playlists novas, em segundos; nas criadas antes desta versão, em até uns 10 minutos).
+- Excluir não apaga arquivos já prontos no disco e não muda a numeração das outras faixas.
+
+---
+
 ## Faixas que não baixam
 
 O Soulseek é uma rede de pessoas compartilhando arquivos dos próprios computadores. Uma faixa só baixa se alguém que a tem estiver online naquele momento, por isso parte da lista demora mais.
@@ -119,7 +168,7 @@ O Soulseek é uma rede de pessoas compartilhando arquivos dos próprios computad
 | O que aparece na faixa | O que significa | O que fazer |
 | --- | --- | --- |
 | Ainda não buscada | Esperando a vez | Nada; o app busca uma faixa por vez. |
-| Na fila do outro usuário | A pessoa que tem o arquivo está atendendo outros downloads | Esperar. Se a fila ficar parada por 6 horas, o app cancela e procura outra fonte. |
+| Na fila do outro usuário | A pessoa que tem o arquivo está atendendo outros downloads | Esperar. Nas playlists novas, se nada começar em 30 min e outra pessoa tiver o arquivo, o app troca de usuário sozinho ("trocou de usuário 1×" no detalhe). Sem outra fonte, depois de 6 horas o app cancela e busca de novo. |
 | Fila parada (outro usuário sem resposta) | A pessoa saiu da rede no meio | O app volta a tentar sozinho. |
 | Não encontrada ↻ | Ninguém online tinha a faixa no formato aceito | O app tenta de novo em 30 min, 1 h, 2 h, 4 h e depois a cada 6 h, por 7 dias. **Rebuscar agora** força uma nova busca na hora. |
 | Erro na busca ↻ | O slskd recusou a busca, quase sempre porque a conta estava desconectada | Confira se o topo diz "Soulseek conectado" e clique em **Rebuscar agora**. |

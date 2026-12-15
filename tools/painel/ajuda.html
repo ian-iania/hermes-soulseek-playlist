@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Como usar o {{NOME}}</title>
+<link rel="icon" href="data:,">
+<style>
+/* Tudo com prefixo .aj: o painel injeta este bloco na própria página e não pode colidir com o CSS dele. */
+.aj { --aj-bg: #f6f6f4; --aj-surface: #ffffff; --aj-line: #e4e4e0; --aj-text: #191919; --aj-muted: #666666;
+  --aj-accent: #257de0; --aj-help: #7a4fe0; --aj-good: #0aac23; --aj-warn: #fbb315; --aj-serious: #f18a59; --aj-crit: #dc3c3d; --aj-skip: #b5b5b0;
+  --aj-note-bg: #fff6df; --aj-note-ink: #6b4a00;
+  display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 32px; max-width: 1060px; margin: 0 auto; padding: 24px;
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--aj-text); }
+@media (prefers-color-scheme: dark) {
+  .aj { --aj-bg: #111111; --aj-surface: #191919; --aj-line: #2c2c2c; --aj-text: #efefef; --aj-muted: #9c9c9c; --aj-accent: #338ced;
+    --aj-help: #9a78f2; --aj-skip: #5a5a5a; --aj-note-bg: #3a2f10; --aj-note-ink: #f3d68a; }
+}
+.aj * { box-sizing: border-box; }
+.aj-indice { position: sticky; top: 16px; align-self: start; display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
+.aj-indice strong { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--aj-muted); margin-bottom: 6px; }
+.aj-indice a { color: var(--aj-text); text-decoration: none; padding: 5px 10px; border-radius: 8px; }
+.aj-indice a:hover { background: var(--aj-surface); outline: 1px solid var(--aj-line); }
+.aj-corpo { min-width: 0; }
+.aj h1 { font-size: 26px; margin: 0 0 6px; }
+.aj h2 { font-size: 20px; margin: 40px 0 8px; padding-top: 8px; scroll-margin-top: 12px; }
+.aj h3 { font-size: 15.5px; margin: 20px 0 4px; }
+.aj p { margin: 8px 0; }
+.aj ul, .aj ol { margin: 8px 0; padding-left: 22px; }
+.aj li { margin: 4px 0; }
+.aj .lead { color: var(--aj-muted); font-size: 16px; }
+.aj .nota { background: var(--aj-note-bg); color: var(--aj-note-ink); border-radius: 8px; padding: 9px 13px; margin: 12px 0; }
+.aj .dica { border: 2px solid var(--aj-help); border-radius: 8px; padding: 9px 13px; margin: 12px 0; }
+.aj figure { margin: 16px 0; padding: 14px; background: var(--aj-surface); border: 1px solid var(--aj-line); border-radius: 12px; }
+.aj figure svg { width: 100%; height: auto; display: block; }
+.aj figcaption { color: var(--aj-muted); font-size: 13px; margin-top: 8px; }
+.aj table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 14px; background: var(--aj-surface); border: 1px solid var(--aj-line); border-radius: 8px; }
+.aj th, .aj td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--aj-line); vertical-align: top; }
+.aj th { color: var(--aj-muted); font-weight: 600; font-size: 12.5px; }
+.aj .bola { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.aj kbd, .aj code { font: 13px ui-monospace, Menlo, monospace; background: var(--aj-surface); border: 1px solid var(--aj-line); border-radius: 5px; padding: 0 5px; }
+.aj .rodape { margin: 40px 0 8px; color: var(--aj-muted); font-size: 13px; }
+.aj svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+@media (max-width: 760px) { .aj { grid-template-columns: 1fr; } .aj-indice { position: static; flex-direction: row; flex-wrap: wrap; } }
+/* só na página avulsa (/ajuda): fundo e topo */
+body.aj-avulsa { margin: 0; background: #f6f6f4; }
+@media (prefers-color-scheme: dark) { body.aj-avulsa { background: #111111; } }
+.aj-topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; max-width: 1060px; margin: 0 auto; padding: 14px 24px 0; font: 14px -apple-system, sans-serif; }
+.aj-topo a { color: #7a4fe0; font-weight: 600; text-decoration: none; }
+</style>
+</head>
+<body class="aj-avulsa">
+<div class="aj-topo"><span></span><a href="/">Abrir o painel →</a></div>
+<div class="aj" id="aj">
+<div class="aj-indice" role="navigation" aria-label="Neste guia">
+  <strong>Neste guia</strong>
+  <a href="#visao">Visão geral</a>
+  <a href="#passos">Passo a passo</a>
+  <a href="#spotify">Playlists do Spotify</a>
+  <a href="#youtube">Playlists do YouTube</a>
+  <a href="#catalogos">Catálogos</a>
+  <a href="#formatos">Formatos e qualidade</a>
+  <a href="#estados">O que cada estado significa</a>
+  <a href="#soulseek">Conta e rede Soulseek</a>
+  <a href="#duvidas">Dúvidas comuns</a>
+</div>
+<div class="aj-corpo">
+
+<h1>Como usar o {{NOME}}</h1>
+<p class="lead">Você cola o link de uma playlist, o app procura cada música na rede Soulseek, confere a versão e a qualidade e deixa os arquivos prontos, em MP3 320, na pasta que você escolheu.</p>
+
+<h2 id="visao">Visão geral</h2>
+<figure>
+<svg viewBox="0 0 960 230" role="img" aria-label="Fluxo: colar o link, importar e conferir a lista, iniciar os downloads; depois o app procura no Soulseek, confere e salva em MP3 320.">
+  <defs><marker id="aj-seta" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--aj-muted)"/></marker></defs>
+  <text x="250" y="22" text-anchor="middle" font-size="13" font-weight="700" fill="var(--aj-accent)">VOCÊ FAZ</text>
+  <text x="730" y="22" text-anchor="middle" font-size="13" font-weight="700" fill="var(--aj-good)">O APP FAZ SOZINHO</text>
+  <rect x="10" y="34" width="150" height="110" rx="12" fill="var(--aj-surface)" stroke="var(--aj-accent)" stroke-width="2"/>
+  <text x="85" y="62" text-anchor="middle" font-size="26" fill="var(--aj-accent)">1</text>
+  <text x="85" y="88" text-anchor="middle" font-size="13.5" font-weight="600" fill="var(--aj-text)">Cole o link</text>
+  <text x="85" y="106" text-anchor="middle" font-size="12" fill="var(--aj-muted)">Spotify ou YouTube</text>
+  <text x="85" y="122" text-anchor="middle" font-size="12" fill="var(--aj-muted)">e escolha a pasta</text>
+  <rect x="190" y="34" width="150" height="110" rx="12" fill="var(--aj-surface)" stroke="var(--aj-accent)" stroke-width="2"/>
+  <text x="265" y="62" text-anchor="middle" font-size="26" fill="var(--aj-accent)">2</text>
+  <text x="265" y="88" text-anchor="middle" font-size="13.5" font-weight="600" fill="var(--aj-text)">Confira a lista</text>
+  <text x="265" y="106" text-anchor="middle" font-size="12" fill="var(--aj-muted)">edite ou exclua o que</text>
+  <text x="265" y="122" text-anchor="middle" font-size="12" fill="var(--aj-muted)">não for música</text>
+  <rect x="370" y="34" width="150" height="110" rx="12" fill="var(--aj-surface)" stroke="var(--aj-accent)" stroke-width="2"/>
+  <text x="445" y="62" text-anchor="middle" font-size="26" fill="var(--aj-accent)">3</text>
+  <text x="445" y="88" text-anchor="middle" font-size="13.5" font-weight="600" fill="var(--aj-text)">Iniciar downloads</text>
+  <text x="445" y="106" text-anchor="middle" font-size="12" fill="var(--aj-muted)">sem este clique,</text>
+  <text x="445" y="122" text-anchor="middle" font-size="12" fill="var(--aj-muted)">nada é baixado</text>
+  <rect x="550" y="34" width="120" height="110" rx="12" fill="var(--aj-surface)" stroke="var(--aj-good)" stroke-width="2"/>
+  <text x="610" y="62" text-anchor="middle" font-size="26" fill="var(--aj-good)">4</text>
+  <text x="610" y="88" text-anchor="middle" font-size="13.5" font-weight="600" fill="var(--aj-text)">Procura</text>
+  <text x="610" y="106" text-anchor="middle" font-size="12" fill="var(--aj-muted)">cada música na</text>
+  <text x="610" y="122" text-anchor="middle" font-size="12" fill="var(--aj-muted)">rede Soulseek</text>
+  <rect x="700" y="34" width="120" height="110" rx="12" fill="var(--aj-surface)" stroke="var(--aj-good)" stroke-width="2"/>
+  <text x="760" y="62" text-anchor="middle" font-size="26" fill="var(--aj-good)">5</text>
+  <text x="760" y="88" text-anchor="middle" font-size="13.5" font-weight="600" fill="var(--aj-text)">Confere</text>
+  <text x="760" y="106" text-anchor="middle" font-size="12" fill="var(--aj-muted)">versão, duração</text>
+  <text x="760" y="122" text-anchor="middle" font-size="12" fill="var(--aj-muted)">e qualidade</text>
+  <rect x="850" y="34" width="100" height="110" rx="12" fill="var(--aj-surface)" stroke="var(--aj-good)" stroke-width="2"/>
+  <text x="900" y="62" text-anchor="middle" font-size="26" fill="var(--aj-good)">6</text>
+  <text x="900" y="88" text-anchor="middle" font-size="13.5" font-weight="600" fill="var(--aj-text)">MP3 320</text>
+  <text x="900" y="106" text-anchor="middle" font-size="12" fill="var(--aj-muted)">na sua pasta,</text>
+  <text x="900" y="122" text-anchor="middle" font-size="12" fill="var(--aj-muted)">pronto p/ DJ</text>
+  <path d="M162 89H186" stroke="var(--aj-muted)" stroke-width="2" fill="none" marker-end="url(#aj-seta)"/><path d="M342 89H366" stroke="var(--aj-muted)" stroke-width="2" fill="none" marker-end="url(#aj-seta)"/><path d="M522 89H546" stroke="var(--aj-muted)" stroke-width="2" fill="none" marker-end="url(#aj-seta)"/><path d="M672 89H696" stroke="var(--aj-muted)" stroke-width="2" fill="none" marker-end="url(#aj-seta)"/><path d="M822 89H846" stroke="var(--aj-muted)" stroke-width="2" fill="none" marker-end="url(#aj-seta)"/>
+  <rect x="10" y="168" width="940" height="46" rx="10" fill="var(--aj-surface)" stroke="var(--aj-line)"/>
+  <text x="480" y="188" text-anchor="middle" font-size="12.5" fill="var(--aj-text)">Quem tem a música pode estar com o computador desligado agora e ligado à noite.</text>
+  <text x="480" y="205" text-anchor="middle" font-size="12.5" fill="var(--aj-text)">Por isso o app tenta de novo sozinho por até 7 dias. Deixe o Mac ligado e acordado enquanto baixa.</text>
+</svg>
+<figcaption>O Soulseek é uma rede em que as pessoas compartilham músicas direto do próprio computador. O app faz a parte chata: procurar, esperar na fila, baixar e conferir.</figcaption>
+</figure>
+
+<h2 id="passos">Passo a passo</h2>
+<ol>
+  <li>Clique em <strong>+ Nova playlist</strong>, cole o link e escolha a pasta onde as músicas prontas devem ficar. O painel mostra se o link é do Spotify ou do YouTube.</li>
+  <li>Clique em <strong>Importar</strong>. O app lê a lista (sem precisar entrar na sua conta) e avisa que <strong>nada foi baixado ainda</strong>.</li>
+  <li>Clique em <strong>Iniciar downloads</strong>. Se preferir conferir antes, escolha "Conferir a lista primeiro": a playlist fica na barra da esquerda como "falta iniciar os downloads" e o botão azul fica no alto da página dela.</li>
+  <li>Acompanhe pelo painel. As faixas vão de "Ainda não buscada" até "Pronta" (veja os estados abaixo). Você pode fechar a aba do navegador: o app continua trabalhando enquanto o Mac estiver ligado.</li>
+</ol>
+<h3>Depois de começar</h3>
+<ul>
+  <li><strong>Editar</strong> corrige artista e título de uma faixa; ela volta para a fila e é buscada com o nome novo.</li>
+  <li><strong>Excluir</strong> tira uma faixa da lista (digite <code>excluir</code> e aperte Enter). Arquivos já prontos no disco não são apagados.</li>
+  <li><strong>Rebuscar agora</strong> tenta de novo, na hora, as faixas que ainda não foram achadas.</li>
+  <li><strong>Pausar</strong> e <strong>Retomar</strong> param e religam os downloads da playlist.</li>
+  <li><strong>Atualizar lista</strong>: quando a playlist ganhar músicas novas, clique para o app ler a lista de novo e acrescentar só as faixas novas. As que já estão prontas não são tocadas; as que saíram da playlist deixam de ser buscadas. Se você importar de novo um link que já tem, o app avisa e oferece a mesma atualização em vez de duplicar.</li>
+  <li><strong>Excluir playlist</strong> (botão vermelho, no alto da playlist) apaga a playlist do app e, se você deixar marcada a opção, também os arquivos que o app baixou e entregou: prontas, cópias "Sem perda" e downloads. Mostra antes o que será apagado e pede que você digite <code>excluir</code>. Não vai para a Lixeira e não pode ser desfeito. Arquivos seus que estejam na mesma pasta de destino não são tocados.</li>
+  <li><strong>Atualizar para as regras novas</strong> aparece em playlists criadas em versões antigas: passam a entregar em MP3 320, a aceitar mais formatos e a consultar os catálogos. Um backup é guardado antes.</li>
+</ul>
+
+<h2 id="spotify">Playlists do Spotify</h2>
+<figure>
+<svg viewBox="0 0 960 250" role="img" aria-label="Spotify e YouTube entregam a lista de faixas ao app, cada um com suas regras.">
+  <defs><marker id="aj-seta2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--aj-muted)"/></marker></defs>
+  <rect x="10" y="10" width="360" height="230" rx="12" fill="var(--aj-surface)" stroke="var(--aj-line)"/>
+  <rect x="10" y="10" width="360" height="40" rx="12" fill="var(--aj-good)" opacity=".18"/>
+  <text x="190" y="36" text-anchor="middle" font-size="16" font-weight="700" fill="var(--aj-text)">Spotify</text>
+  <text x="28" y="76" font-size="13" fill="var(--aj-text)">• Playlist <tspan font-weight="700">pública</tspan> (só na hora de importar)</text>
+  <text x="28" y="100" font-size="13" fill="var(--aj-text)">• Lê as <tspan font-weight="700">100 primeiras</tspan> faixas</text>
+  <text x="28" y="124" font-size="13" fill="var(--aj-text)">• Artista, título e duração vêm certos</text>
+  <text x="28" y="148" font-size="13" fill="var(--aj-text)">• Não precisa de Premium nem de login</text>
+  <text x="28" y="172" font-size="13" fill="var(--aj-text)">• Playlist maior? Divida em partes de 100</text>
+  <text x="28" y="196" font-size="13" fill="var(--aj-muted)">Link: open.spotify.com/playlist/…</text>
+  <rect x="590" y="10" width="360" height="230" rx="12" fill="var(--aj-surface)" stroke="var(--aj-line)"/>
+  <rect x="590" y="10" width="360" height="40" rx="12" fill="var(--aj-crit)" opacity=".18"/>
+  <text x="770" y="36" text-anchor="middle" font-size="16" font-weight="700" fill="var(--aj-text)">YouTube</text>
+  <text x="608" y="76" font-size="13" fill="var(--aj-text)">• Playlist <tspan font-weight="700">pública ou não listada</tspan></text>
+  <text x="608" y="100" font-size="13" fill="var(--aj-text)">• Lê os <tspan font-weight="700">100 primeiros</tspan> vídeos</text>
+  <text x="608" y="124" font-size="13" fill="var(--aj-text)">• <tspan font-weight="700">Cada vídeo é uma música</tspan></text>
+  <text x="608" y="148" font-size="13" fill="var(--aj-text)">• Título "Artista - Título" vira os dois</text>
+  <text x="608" y="172" font-size="13" fill="var(--aj-text)">• O que não cabe vai para "Revisar"</text>
+  <text x="608" y="196" font-size="13" fill="var(--aj-muted)">Link: youtube.com/playlist?list=…</text>
+  <rect x="400" y="95" width="160" height="60" rx="12" fill="var(--aj-surface)" stroke="var(--aj-accent)" stroke-width="2"/>
+  <text x="480" y="121" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--aj-text)">Lista de faixas</text>
+  <text x="480" y="139" text-anchor="middle" font-size="12" fill="var(--aj-muted)">no painel</text>
+  <path d="M372 125H396" stroke="var(--aj-muted)" stroke-width="2" fill="none" marker-end="url(#aj-seta2)"/><path d="M588 125H564" stroke="var(--aj-muted)" stroke-width="2" fill="none" marker-end="url(#aj-seta2)"/>
+</svg>
+<figcaption>Das duas fontes o app só lê a lista de nomes. As músicas sempre vêm do Soulseek.</figcaption>
+</figure>
+<h3>Como deixar a playlist do Spotify legível pelo app</h3>
+<ol>
+  <li>No Spotify, abra a playlist, clique em <strong>⋯</strong> e escolha <strong>Tornar pública</strong>.</li>
+  <li>Importe no painel.</li>
+  <li>Depois da importação você pode voltar a playlist para privada: os downloads usam a lista já salva no Mac. Só para <strong>Atualizar lista</strong> ela precisa estar pública de novo.</li>
+</ol>
+<div class="nota">O Spotify entrega no máximo as 100 primeiras faixas. Se a playlist tiver mais, o painel avisa quantas foram importadas e quantas existem. Para as demais, crie outra playlist no Spotify com as faixas que faltam e importe separadamente.</div>
+
+<h2 id="youtube">Playlists do YouTube</h2>
+<p>Cada vídeo da playlist vira uma música. O app lê o título do vídeo: <code>Artista - Título [CAT001]</code> vira "Artista" e "Título". Canais oficiais (<code>Artista - Topic</code>) entram direto, com a duração oficial da faixa.</p>
+<h3>O que vai para "Revisar"</h3>
+<table>
+  <tr><th>Caso</th><th>Por que não é buscado sozinho</th></tr>
+  <tr><td>Título sem artista ("Function 4 (Remix)")</td><td>Sem o artista, a busca pega a música errada</td></tr>
+  <tr><td>Vídeo longo (acima de 20 min)</td><td>Provavelmente é um set inteiro, não uma faixa</td></tr>
+  <tr><td>Vídeo que não é música</td><td>Não existe no Soulseek; use <strong>Excluir</strong></td></tr>
+</table>
+<p>Para vídeos sem artista ou sem duração, o painel consulta os catálogos e mostra um <strong>palpite</strong>. Confira e clique em <strong>Usar palpite</strong>, ou use <strong>Editar</strong>. Nada muda sozinho.</p>
+<div class="nota">A duração de um vídeo comum pode diferir alguns segundos da faixa (vinil, introdução). Por isso o app aceita até <strong>15 s</strong> de diferença nesses vídeos e <strong>6 s</strong> no Spotify e nos canais oficiais. Vídeos bloqueados ou removidos no seu país ficam de fora, e o painel avisa quantos.</div>
+
+<h2 id="catalogos">Catálogos: Deezer, MusicBrainz e Discogs</h2>
+<figure>
+<svg viewBox="0 0 960 190" role="img" aria-label="Se a faixa não é achada com o nome original, os catálogos sugerem o nome oficial; o app busca de novo e só aceita se o Soulseek tiver e a conferência passar.">
+  <defs><marker id="aj-seta3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--aj-muted)"/></marker></defs>
+  <rect x="10" y="30" width="200" height="110" rx="12" fill="var(--aj-surface)" stroke="var(--aj-warn)" stroke-width="2"/>
+  <text x="110" y="62" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--aj-text)">Não achou</text>
+  <text x="110" y="82" text-anchor="middle" font-size="12" fill="var(--aj-muted)">com o nome da sua</text>
+  <text x="110" y="98" text-anchor="middle" font-size="12" fill="var(--aj-muted)">playlist (ex.: "LAST</text>
+  <text x="110" y="114" text-anchor="middle" font-size="12" fill="var(--aj-muted)">(ELIN REMIX)")</text>
+  <rect x="250" y="30" width="230" height="110" rx="12" fill="var(--aj-surface)" stroke="var(--aj-help)" stroke-width="2"/>
+  <text x="365" y="58" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--aj-text)">Catálogos sugerem</text>
+  <text x="365" y="76" text-anchor="middle" font-size="12" fill="var(--aj-muted)">o nome oficial da faixa</text>
+  <text x="365" y="100" text-anchor="middle" font-size="12" fill="var(--aj-text)">Deezer · MusicBrainz</text>
+  <text x="365" y="118" text-anchor="middle" font-size="12" fill="var(--aj-text)">Discogs (com seu token)</text>
+  <rect x="520" y="30" width="200" height="110" rx="12" fill="var(--aj-surface)" stroke="var(--aj-accent)" stroke-width="2"/>
+  <text x="620" y="62" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--aj-text)">Busca de novo</text>
+  <text x="620" y="82" text-anchor="middle" font-size="12" fill="var(--aj-muted)">no Soulseek, com o</text>
+  <text x="620" y="98" text-anchor="middle" font-size="12" fill="var(--aj-muted)">nome sugerido</text>
+  <text x="620" y="114" text-anchor="middle" font-size="12" fill="var(--aj-muted)">("Last (Elin aka …)")</text>
+  <rect x="760" y="30" width="190" height="110" rx="12" fill="var(--aj-surface)" stroke="var(--aj-good)" stroke-width="2"/>
+  <text x="855" y="58" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--aj-text)">Só vale se…</text>
+  <text x="855" y="82" text-anchor="middle" font-size="12" fill="var(--aj-text)">o Soulseek tem o arquivo</text>
+  <text x="855" y="100" text-anchor="middle" font-size="12" fill="var(--aj-text)">e a conferência aprova</text>
+  <text x="855" y="118" text-anchor="middle" font-size="12" fill="var(--aj-muted)">versão e duração</text>
+  <path d="M212 85H246" stroke="var(--aj-muted)" stroke-width="2" fill="none" marker-end="url(#aj-seta3)"/><path d="M482 85H516" stroke="var(--aj-muted)" stroke-width="2" fill="none" marker-end="url(#aj-seta3)"/><path d="M722 85H756" stroke="var(--aj-muted)" stroke-width="2" fill="none" marker-end="url(#aj-seta3)"/>
+  <text x="480" y="172" text-anchor="middle" font-size="12.5" fill="var(--aj-muted)">Os catálogos só sugerem. Quem decide é sempre o Soulseek junto com a conferência.</text>
+</svg>
+</figure>
+<p>Catálogos são grandes bancos de dados de música, mantidos por gravadoras, selos e comunidades. Eles sabem o nome <em>oficial</em> de uma faixa, e muitas vezes o arquivo no Soulseek está com esse nome e não com o que aparece na sua playlist.</p>
+<ul>
+  <li><strong>Deezer</strong> e <strong>MusicBrainz</strong> funcionam sem conta.</li>
+  <li><strong>Discogs</strong> é o melhor para música eletrônica e selos pequenos, mas pede um <em>token</em> seu. Para criar: entre no Discogs, abra <strong>Settings → Developers</strong> e clique em <strong>Generate new token</strong>. No painel, clique em <strong>Catálogos</strong> e cole o token. Ele fica guardado só no seu Mac e nunca é mostrado de volta.</li>
+  <li>No <strong>YouTube</strong>, o nome do catálogo é testado logo depois do original (o título de um vídeo é escrito à mão). No <strong>Spotify</strong>, o nome já vem da gravadora, então o catálogo fica por último.</li>
+  <li>Quando uma faixa é achada por um nome de catálogo, o painel mostra "achada como …" e o arquivo sai com o nome oficial.</li>
+</ul>
+
+<h2 id="formatos">Formatos e qualidade</h2>
+<table>
+  <tr><th>O que o app encontra</th><th>O que acontece</th></tr>
+  <tr><td>MP3 320 kbps de verdade</td><td>Aceito. O app lê o arquivo inteiro, não confia no nome.</td></tr>
+  <tr><td>WAV, FLAC, AIFF ou ALAC (sem perda)</td><td>Aceito e convertido para <strong>MP3 320</strong>. O original fica na subpasta <strong>Sem perda</strong> e o painel avisa ("também em FLAC").</td></tr>
+  <tr><td>MP3 abaixo de 320, AAC, OGG e outros</td><td>Recusado: <strong>menos que MP3 320 não é aceitável</strong>.</td></tr>
+</table>
+<p>Também é conferida a <strong>versão</strong> ("Extended Mix" não é "Radio Edit"; remaster conta como a mesma versão) e a <strong>duração</strong> (até 6 s de diferença no Spotify). Por isso algumas faixas ficam como "não encontradas": o app prefere não baixar a versão errada.</p>
+
+<h2 id="estados">O que cada estado significa</h2>
+<figure>
+<svg viewBox="0 0 960 200" role="img" aria-label="Caminho de uma faixa: ainda não buscada, procurando, na fila, baixando, pronta; com volta por 'aguardando nova busca' e fim em 'não encontrada'.">
+  <defs><marker id="aj-seta4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--aj-muted)"/></marker></defs>
+  <rect x="10" y="20" width="150" height="50" rx="25" fill="var(--aj-surface)" stroke="var(--aj-accent)" stroke-width="2"/>
+  <text x="85" y="50" text-anchor="middle" font-size="13" fill="var(--aj-text)">Ainda não buscada</text>
+  <rect x="200" y="20" width="130" height="50" rx="25" fill="var(--aj-surface)" stroke="var(--aj-accent)" stroke-width="2"/>
+  <text x="265" y="50" text-anchor="middle" font-size="13" fill="var(--aj-text)">Procurando</text>
+  <rect x="370" y="20" width="150" height="50" rx="25" fill="var(--aj-surface)" stroke="var(--aj-accent)" stroke-width="2"/>
+  <text x="445" y="50" text-anchor="middle" font-size="13" fill="var(--aj-text)">Na fila do outro</text>
+  <rect x="560" y="20" width="130" height="50" rx="25" fill="var(--aj-surface)" stroke="var(--aj-accent)" stroke-width="2"/>
+  <text x="625" y="50" text-anchor="middle" font-size="13" fill="var(--aj-text)">Baixando</text>
+  <rect x="780" y="20" width="170" height="50" rx="25" fill="var(--aj-surface)" stroke="var(--aj-good)" stroke-width="3"/>
+  <text x="865" y="50" text-anchor="middle" font-size="13" font-weight="700" fill="var(--aj-text)">✓ Pronta</text>
+  <path d="M162 45H196" stroke="var(--aj-muted)" stroke-width="2" fill="none" marker-end="url(#aj-seta4)"/><path d="M332 45H366" stroke="var(--aj-muted)" stroke-width="2" fill="none" marker-end="url(#aj-seta4)"/><path d="M522 45H556" stroke="var(--aj-muted)" stroke-width="2" fill="none" marker-end="url(#aj-seta4)"/><path d="M692 45H776" stroke="var(--aj-muted)" stroke-width="2" fill="none" marker-end="url(#aj-seta4)"/>
+  <text x="735" y="38" text-anchor="middle" font-size="11" fill="var(--aj-muted)">confere</text>
+  <rect x="200" y="120" width="190" height="50" rx="25" fill="var(--aj-surface)" stroke="var(--aj-warn)" stroke-width="2"/>
+  <text x="295" y="150" text-anchor="middle" font-size="13" fill="var(--aj-text)">Aguardando nova busca</text>
+  <rect x="480" y="120" width="200" height="50" rx="25" fill="var(--aj-surface)" stroke="var(--aj-crit)" stroke-width="2"/>
+  <text x="580" y="150" text-anchor="middle" font-size="13" fill="var(--aj-text)">Não encontrada (7 dias)</text>
+  <path d="M265 72V116" stroke="var(--aj-muted)" stroke-width="2" fill="none" marker-end="url(#aj-seta4)"/>
+  <text x="257" y="98" text-anchor="end" font-size="11" fill="var(--aj-muted)">ninguém tem agora</text>
+  <path d="M392 145H476" stroke="var(--aj-muted)" stroke-width="2" fill="none" marker-end="url(#aj-seta4)"/>
+  <path d="M315 118V74" stroke="var(--aj-muted)" stroke-width="2" fill="none" stroke-dasharray="5 4" marker-end="url(#aj-seta4)"/>
+  <text x="323" y="98" font-size="11" fill="var(--aj-muted)">tenta de novo sozinho</text>
+  <rect x="780" y="120" width="170" height="50" rx="25" fill="var(--aj-surface)" stroke="var(--aj-serious)" stroke-width="2"/>
+  <text x="865" y="150" text-anchor="middle" font-size="13" fill="var(--aj-text)">Revisar</text>
+  <text x="865" y="188" text-anchor="middle" font-size="11" fill="var(--aj-muted)">espera você editar ou excluir</text>
+</svg>
+</figure>
+<table>
+  <tr><th>No painel</th><th>Significa</th></tr>
+  <tr><td><span class="bola" style="background:var(--aj-good)"></span>Prontas</td><td>Baixadas, conferidas e já na sua pasta.</td></tr>
+  <tr><td><span class="bola" style="background:var(--aj-accent)"></span>Baixando agora / Na fila</td><td>Em andamento. "Sem resposta" é quem tem a música e ainda não liberou o envio. Se ninguém começar a enviar em <strong>30 minutos</strong> e outra pessoa tiver o mesmo arquivo, o app troca de usuário sozinho (quem parou vai para o fim da lista por 24 horas).</td></tr>
+  <tr><td><span class="bola" style="background:var(--aj-accent)"></span>Ainda não buscadas</td><td>Esperando a vez de procurar.</td></tr>
+  <tr><td><span class="bola" style="background:var(--aj-warn)"></span>Aguardando nova busca</td><td>Não deu certo agora. O app tenta de novo sozinho, com intervalos cada vez maiores: 30 min, 1 h, 2 h, 4 h e depois a cada 6 h.</td></tr>
+  <tr><td><span class="bola" style="background:var(--aj-warn)"></span>Voltaram à fila</td><td>Falharam antes e estão sendo tentadas de novo.</td></tr>
+  <tr><td><span class="bola" style="background:var(--aj-crit)"></span>Não encontradas</td><td>Ninguém tinha a música em 7 dias de tentativas. O botão <strong>Rebuscar agora</strong> tenta de novo.</td></tr>
+  <tr><td><span class="bola" style="background:var(--aj-serious)"></span>Revisar</td><td>O app não buscou a faixa por dúvida: título ambíguo, sem artista, vídeo longo demais ou que não é música. Edite ou exclua.</td></tr>
+  <tr><td><span class="bola" style="background:var(--aj-skip)"></span>Puladas / Saiu da playlist</td><td>Faixas que você pulou, ou que foram tiradas da playlist original depois da importação. O arquivo já pronto continua na pasta.</td></tr>
+</table>
+
+<h2 id="soulseek">Conta e rede Soulseek</h2>
+<ul>
+  <li>Use a conta <strong>só neste app</strong>. O Soulseek aceita uma conexão por conta: abrir a mesma conta no SoulseekQt, no Nicotine+ ou em outro computador derruba o app.</li>
+  <li>Se o painel mostrar "desconectada" depois de já ter funcionado, feche o outro programa e clique em <strong>Reconectar</strong>. Se nunca conectou, o nome escolhido provavelmente já era de outra pessoa: use <strong>Conta Soulseek</strong> para trocar.</li>
+  <li>Se o Mac dormir, a conexão cai e o painel reconecta sozinho assim que acordar.</li>
+  <li>O Soulseek é uma rede entre pessoas. Baixar apenas o que você tem direito de usar é responsabilidade de quem usa o app.</li>
+</ul>
+
+<h2 id="duvidas">Dúvidas comuns</h2>
+<h3>Cliquei em Importar e nada baixa.</h3>
+<p>Falta clicar em <strong>Iniciar downloads</strong>. A playlist aparece na barra da esquerda como "falta iniciar os downloads".</p>
+<h3>Só importou 100 faixas.</h3>
+<p>É o limite das páginas públicas do Spotify e do YouTube. Divida a playlist em partes de até 100 e importe cada uma.</p>
+<h3>"Playlist privada" ou "não encontrada" ao importar.</h3>
+<p>No Spotify, torne a playlist pública durante a importação. No YouTube, ela precisa ser pública ou não listada.</p>
+<h3>Muitas faixas "não encontradas".</h3>
+<p>Quase sempre é disponibilidade: quem tem a música está offline. Deixe o Mac ligado, o app tenta de novo sozinho por 7 dias, e vale clicar em <strong>Rebuscar agora</strong> em outro horário. Cadastrar o token do Discogs ajuda quando o problema é o nome.</p>
+<h3>Quero apagar uma playlist (por exemplo, uma de teste) e tudo o que ela baixou.</h3>
+<p>Abra a playlist e clique em <strong>Excluir playlist</strong>, o botão vermelho no alto da página. O app mostra quantos arquivos e MB serão apagados, deixa você escolher se os arquivos do disco saem junto (vem marcado) e pede para digitar <code>excluir</code>. A exclusão é permanente: não vai para a Lixeira. Só saem os arquivos que o próprio app baixou e entregou; arquivos seus na mesma pasta ficam. Se a playlist estiver baixando, clique em <strong>Pausar</strong> antes.</p>
+<h3>Como atualizo o app para a versão mais nova?</h3>
+<p>Cole de novo, no Terminal, a mesma linha que você usou para instalar. Suas playlists, músicas e contas ficam como estão.</p>
+<h3>Algo deu errado.</h3>
+<p>Veja a página de <a href="https://github.com/ian-iania/hermes-soulseek-playlist/blob/main/docs/PROBLEMAS.md" target="_blank" rel="noopener noreferrer" style="color:var(--aj-accent)">problemas e soluções</a>.</p>
+
+<p class="rodape">Este guia faz parte do app e acompanha a versão instalada.</p>
+</div>
+</div>
+</body>
+</html>

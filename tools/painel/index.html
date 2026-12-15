@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Soulseek Playlist</title>
+<title>{{NOME}}</title>
 <link rel="icon" href="data:,">
 <style>
 :root {
   color-scheme: light;
   --bg: #f6f6f4; --surface: #ffffff; --line: #e4e4e0; --text: #191919; --muted: #666666;
-  --accent: #257de0; --accent-ink: #ffffff;
+  --accent: #257de0; --accent-ink: #ffffff; --help: #7a4fe0;
   --good: #0aac23; --progress: #257de0; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d; --skip: #b5b5b0;
   --warn-bg: #fff6df; --warn-ink: #6b4a00; --err-bg: #fdecec; --err-ink: #8a1f1f;
 }
@@ -17,7 +17,7 @@
   :root {
     color-scheme: dark;
     --bg: #111111; --surface: #191919; --line: #2c2c2c; --text: #efefef; --muted: #9c9c9c;
-    --accent: #338ced; --progress: #338ced; --skip: #5a5a5a;
+    --accent: #338ced; --progress: #338ced; --skip: #5a5a5a; --help: #8c68ee;
     --warn-bg: #3a2f10; --warn-ink: #f3d68a; --err-bg: #3a1717; --err-ink: #f2b0b0;
   }
 }
@@ -30,6 +30,8 @@ header h1 { font-size: 17px; margin: 0; font-weight: 600; }
 .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; display: inline-block; }
 .spacer { flex: 1; }
 button, .btn { font: inherit; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+button.help { background: var(--help); border-color: var(--help); color: #fff; font-weight: 600; }
+button.help:hover { filter: brightness(1.08); }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 button:disabled { opacity: .5; cursor: default; }
 button.small { padding: 2px 8px; font-size: 12px; }
@@ -47,6 +49,8 @@ section#detalhe { padding: 20px 24px; min-width: 0; }
 .acoes { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
 a.ajuda-link { color: var(--muted, inherit); font-size: 13px; margin-right: 4px; }
 .aviso { border-radius: 8px; padding: 8px 12px; margin: 10px 0; background: var(--warn-bg); color: var(--warn-ink); }
+.aviso.acao { background: var(--surface); border: 2px solid var(--accent); color: var(--text); font-weight: 600; }
+.item .sub.falta { color: var(--accent); font-weight: 600; }
 .erro { background: var(--err-bg); color: var(--err-ink); }
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 8px 0 14px; }
 .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
@@ -70,36 +74,63 @@ td .art { color: var(--muted); font-size: 12.5px; }
 td.st { white-space: nowrap; }
 .volta { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); margin-left: 6px; color: var(--muted); }
 dialog { border: 1px solid var(--line); border-radius: 12px; padding: 20px; width: min(560px, 92vw); background: var(--surface); color: var(--text); }
+dialog.tela { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; margin: 0; padding: 0; border: 0; border-radius: 0; background: var(--bg); }
+.tela-topo { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.tela-corpo { height: calc(100vh - 62px); overflow-y: auto; }
+.ajuda-card { border: 2px solid var(--help); border-radius: 12px; padding: 14px; margin: 14px; background: var(--surface); }
+.ajuda-card p { margin: 0 0 8px; }
+.mais-ajuda { font-size: 12.5px; margin-left: 6px; color: var(--help); cursor: pointer; background: none; border: 0; padding: 0; font-weight: 600; }
 dialog::backdrop { background: rgba(0,0,0,.35); }
 dialog label { display: block; font-weight: 600; margin: 12px 0 4px; }
 dialog input { width: 100%; font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
 .linha { display: flex; gap: 8px; }
 .ajuda { color: var(--muted); font-size: 12px; margin-top: 4px; }
 .vazio-grande { color: var(--muted); padding: 60px 0; text-align: center; }
+.fonte { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; letter-spacing: .02em;
+  padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: var(--bg); vertical-align: middle; white-space: nowrap; }
+.fonte img { height: 14px; width: auto; display: block; }
+.fonte.so-icone { padding: 0; border: 0; background: none; }
+nav .item .nome .fonte { margin-right: 6px; }
+td .video { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+td .video a { color: inherit; }
+.tag { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); margin-left: 6px; }
+td.acoes-faixa { white-space: nowrap; text-align: right; }
+td.acoes-faixa button { margin-left: 4px; }
+button.perigo { color: var(--critical); }
+button.perigo.primary { background: var(--critical); border-color: var(--critical); color: #fff; }
+.original { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; margin-top: 8px; }
+.original .rot { color: var(--muted); }
+.palpite { margin-top: 4px; font-size: 12px; padding: 4px 8px; border: 1px dashed var(--accent); border-radius: 8px; display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.palpite .rot { color: var(--muted); }
+#toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: min(640px, 92vw); z-index: 10;
+  padding: 10px 16px; border-radius: 10px; background: var(--text); color: var(--surface); box-shadow: 0 6px 24px rgba(0,0,0,.25); font-size: 13.5px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Soulseek Playlist</h1>
+  <h1>{{NOME}}</h1>
   <span class="pill" id="slskd"><span class="dot"></span><span>Verificando o slskd…</span></span>
   <span class="pill" id="worker" hidden></span>
   <span class="spacer"></span>
   <a class="ajuda-link" href="https://github.com/ian-iania/hermes-soulseek-playlist/blob/main/docs/PROBLEMAS.md" target="_blank" rel="noopener noreferrer">Problemas?</a>
+  <button id="catalogos" title="Nomes oficiais no Deezer, MusicBrainz e Discogs">Catálogos</button>
   <button id="conta">Conta Soulseek</button>
+  <button class="help" id="ajuda-abrir" title="Instruções, passo a passo e explicação de cada parte do app">? Como usar</button>
   <button class="primary" id="nova">+ Nova playlist</button>
 </header>
 <main>
   <nav id="lista"><div class="vazio">Carregando…</div></nav>
-  <section id="detalhe"><div class="vazio-grande">Importe uma playlist do Spotify para começar.</div></section>
+  <section id="detalhe"><div class="vazio-grande">Importe uma playlist do Spotify ou do YouTube para começar.</div></section>
 </main>
 
 <dialog id="dlg">
   <form method="dialog" id="form-nova">
     <h3 style="margin:0 0 4px">Nova playlist</h3>
-    <div class="ajuda">Cole o link de uma playlist do Spotify. O Spotify entrega no máximo as 100 primeiras faixas.</div>
-    <div class="aviso"><strong>A playlist precisa estar pública.</strong> O app lê a lista sem login, então não enxerga playlists privadas. Se a sua for privada: no Spotify, abra a playlist, clique em "…" e escolha "Tornar pública". Só precisa ficar pública durante a importação; depois pode voltar a privada.</div>
-    <label for="link">Link da playlist</label>
-    <input id="link" placeholder="https://open.spotify.com/playlist/…" autocomplete="off" required>
+    <div class="ajuda">Cole o link de uma playlist do Spotify ou do YouTube. São lidas no máximo as 100 primeiras faixas. Do YouTube só se lê a lista de nomes; as músicas sempre vêm do Soulseek. <button type="button" class="mais-ajuda" data-ajuda="spotify">Como deve ser o link?</button></div>
+    <div class="aviso"><strong>A playlist não pode ser privada.</strong> O app lê a lista sem login. No Spotify ela precisa estar pública ("…" → "Tornar pública"); no YouTube, pública ou não listada. Só precisa ficar assim durante a importação; depois pode voltar a privada.</div>
+    <label for="link">Link da playlist <span id="fonte-detectada"></span></label>
+    <input id="link" placeholder="open.spotify.com/playlist/…  ou  youtube.com/playlist?list=…" autocomplete="off" required>
+    <div class="ajuda">No YouTube, cada vídeo vira uma faixa. Títulos que não seguem o padrão "Artista - Título" (ou vídeos que não são música) ficam em "Revisar", onde dá para editar ou excluir.</div>
     <label for="destino">Salvar as faixas prontas em</label>
     <div class="linha">
       <input id="destino" placeholder="/Users/voce/Music/DJ" autocomplete="off" required>
@@ -110,6 +141,107 @@ dialog input { width: 100%; font: inherit; padding: 7px 10px; border: 1px solid 
     <div class="acoes" style="justify-content:flex-end">
       <button type="button" id="cancelar">Cancelar</button>
       <button type="button" class="primary" id="importar">Importar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-editar">
+  <form id="form-editar">
+    <h3 style="margin:0 0 4px">Editar faixa <span id="editar-pos"></span></h3>
+    <div class="ajuda">A busca no Soulseek usa o artista e o título. Depois de salvar, a faixa volta para a fila e é buscada de novo com o novo nome.</div>
+    <div class="original" id="editar-original" hidden></div>
+    <label for="editar-artistas">Artista(s)</label>
+    <input id="editar-artistas" autocomplete="off" maxlength="400" placeholder="Separe vários artistas por vírgula">
+    <label for="editar-titulo">Título</label>
+    <input id="editar-titulo" autocomplete="off" maxlength="200" placeholder="Ex.: Ghostrack (Black Strobe Remix)">
+    <div id="editar-duracao-bloco" hidden>
+      <label for="editar-duracao">Duração (minutos:segundos)</label>
+      <input id="editar-duracao" autocomplete="off" maxlength="8" placeholder="Ex.: 6:15" style="width:120px">
+      <div class="ajuda">Este vídeo não informa a duração. Ela é usada para conferir se o arquivo achado é a mesma faixa.</div>
+    </div>
+    <div class="ajuda">Mantenha a versão no título (ex.: "(Original Mix)", "(Extended Mix)"): ela é usada para achar a versão certa.</div>
+    <div id="msg-editar"></div>
+    <div class="acoes" style="justify-content:space-between">
+      <button type="button" id="editar-trocar" title="Troca o conteúdo dos dois campos">⇅ Trocar artista e título</button>
+      <span>
+        <button type="button" id="editar-cancelar">Cancelar</button>
+        <button type="submit" class="primary" id="editar-salvar">Salvar e buscar de novo</button>
+      </span>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-ajuda" class="tela">
+  <div class="tela-topo">
+    <button type="button" id="ajuda-voltar" class="primary">← Voltar ao painel</button>
+    <strong>Como usar o {{NOME}}</strong>
+    <button type="button" id="ajuda-fechar" aria-label="Fechar">✕</button>
+  </div>
+  <div class="tela-corpo" id="ajuda-corpo"><div class="vazio">Carregando…</div></div>
+</dialog>
+
+<dialog id="dlg-iniciar">
+  <form method="dialog" id="form-iniciar">
+    <h3 style="margin:0 0 4px">Playlist importada: <span id="iniciar-nome"></span></h3>
+    <p id="iniciar-resumo" style="margin:8px 0"></p>
+    <p style="margin:8px 0"><strong>Nada foi baixado ainda.</strong> Para o app começar a procurar e baixar as músicas da lista, clique em <strong>Iniciar downloads</strong>. Se preferir conferir a lista antes, escolha "Conferir a lista primeiro": o botão <strong>Iniciar downloads</strong> fica na página da playlist, no alto, e a playlist aparece na barra da esquerda como "falta iniciar".</p>
+    <div class="ajuda">Baixe apenas o que você tem direito de usar: essa responsabilidade é de quem usa o app.</div>
+    <div class="acoes" style="justify-content:flex-end">
+      <button type="button" id="iniciar-depois">Conferir a lista primeiro</button>
+      <button type="button" class="primary" id="iniciar-agora">Iniciar downloads</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-excluir">
+  <form id="form-excluir">
+    <h3 style="margin:0 0 4px">Excluir faixa <span id="excluir-pos"></span></h3>
+    <div class="original" id="excluir-faixa"></div>
+    <div class="ajuda">A faixa sai desta lista e não será baixada. Arquivos que já estão prontos no disco não são apagados.</div>
+    <label for="excluir-confirmacao">Para confirmar, digite <strong>excluir</strong> e aperte Enter</label>
+    <input id="excluir-confirmacao" autocomplete="off" spellcheck="false" placeholder="excluir">
+    <div id="msg-excluir"></div>
+    <div class="acoes" style="justify-content:flex-end">
+      <button type="button" id="excluir-cancelar">Cancelar</button>
+      <button type="submit" class="primary perigo" id="excluir-confirmar" disabled>Excluir</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-excluir-playlist">
+  <form id="form-excluir-playlist">
+    <h3 style="margin:0 0 4px">Excluir a playlist <span id="xp-nome"></span></h3>
+    <div class="original" id="xp-previa">Calculando o que será apagado…</div>
+    <div style="display:flex;gap:10px;align-items:flex-start;margin:10px 0">
+      <input type="checkbox" id="xp-arquivos" checked style="width:auto;margin:3px 0 0;flex:none">
+      <label for="xp-arquivos" style="font-weight:400;margin:0">Apagar também do disco os arquivos que o app baixou e entregou (prontas, cópias "Sem perda" e downloads). Arquivos seus que estejam na mesma pasta não são tocados.</label>
+    </div>
+    <div class="aviso">Isto não pode ser desfeito: os arquivos apagados não vão para a Lixeira.</div>
+    <label for="xp-confirmacao">Para confirmar, digite <strong>excluir</strong> e aperte Enter</label>
+    <input id="xp-confirmacao" autocomplete="off" spellcheck="false" placeholder="excluir">
+    <div id="msg-xp"></div>
+    <div class="acoes" style="justify-content:flex-end">
+      <button type="button" id="xp-cancelar">Cancelar</button>
+      <button type="submit" class="primary perigo" id="xp-confirmar" disabled>Excluir playlist</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-catalogos">
+  <form id="form-catalogos">
+    <h3 style="margin:0 0 4px">Catálogos de música</h3>
+    <div class="ajuda">Quando uma faixa não é achada no Soulseek, o app procura o nome oficial dela no Deezer e no MusicBrainz (sem conta) e, com um token seu, no Discogs, o melhor para vinil e selos pequenos. Um nome só é usado se a faixa for achada no Soulseek com ele, e o arquivo pronto sai com o nome oficial. <button type="button" class="mais-ajuda" data-ajuda="catalogos">Para que serve?</button></div>
+    <div class="original" id="catalogos-status"></div>
+    <label for="discogs-token">Token pessoal do Discogs</label>
+    <input id="discogs-token" type="password" autocomplete="off" spellcheck="false" placeholder="Cole aqui o token">
+    <div class="ajuda">No Discogs: <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener noreferrer">Settings → Developers</a> → <em>Generate new token</em>. O token fica só neste Mac, num arquivo que só o seu usuário lê, e não aparece de novo no painel.</div>
+    <div id="msg-catalogos"></div>
+    <div class="acoes" style="justify-content:space-between">
+      <button type="button" class="perigo" id="catalogos-remover" hidden>Remover token</button>
+      <span style="margin-left:auto">
+        <button type="button" id="catalogos-cancelar">Fechar</button>
+        <button type="submit" class="primary" id="catalogos-salvar">Salvar e conferir</button>
+      </span>
     </div>
   </form>
 </dialog>
@@ -131,6 +263,7 @@ dialog input { width: 100%; font: inherit; padding: 7px 10px; border: 1px solid 
   </form>
 </dialog>
 
+<div id="toast" role="status" aria-live="polite" hidden></div>
 <script>
 'use strict';
 const SEG_COLOR = { pronta: 'var(--good)', andamento: 'var(--progress)', aguardando_rebusca: 'var(--warning)',
@@ -154,6 +287,20 @@ const el = (tag, props = {}, ...kids) => {
   return node;
 };
 const dot = color => el('span', { class: 'dot', style: 'background:' + color });
+const FONTE_NOME = { spotify: 'Spotify', youtube: 'YouTube' };
+function fonteBadge(fonte) {
+  // Ícone oficial só se o usuário o instalou em painel/fontes/ (o servidor diz quais existem).
+  const nome = FONTE_NOME[fonte] || fonte || '';
+  const arquivo = estado && estado.icones_fonte && estado.icones_fonte[fonte];
+  if (arquivo) return el('span', { class: 'fonte so-icone', title: 'Fonte: ' + nome }, el('img', { src: '/fontes/' + arquivo, alt: nome }));
+  return el('span', { class: 'fonte', title: 'Fonte: ' + nome }, nome);
+}
+function detectarFonte(link) {
+  const v = (link || '').trim();
+  if (/^https?:\/\/([a-z]+\.)?(youtube\.com|youtu\.be)\//i.test(v) || /^(PL|OLAK5uy_)[\w-]{10,}$/.test(v)) return 'youtube';
+  if (/^https?:\/\/(open|play)\.spotify\.com\//i.test(v) || /^spotify:playlist:/.test(v) || /^[A-Za-z0-9]{22}$/.test(v)) return 'spotify';
+  return null;
+}
 const hora = ts => ts ? new Date(ts * 1000).toLocaleString('pt-BR', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 
 async function api(path, body) {
@@ -181,37 +328,107 @@ function desenharTopo() {
 
 function desenharLista() {
   const nav = document.getElementById('lista');
-  if (!estado.playlists.length) { nav.replaceChildren(el('div', { class: 'vazio' }, 'Nenhuma playlist ainda.')); return; }
+  if (!estado.playlists.length) {
+    nav.replaceChildren(el('div', { class: 'ajuda-card' }, el('p', {}, el('strong', {}, 'Primeira vez aqui?')),
+      el('p', { class: 'ajuda' }, 'Veja em 2 minutos como importar uma playlist e o que cada parte do app faz.'),
+      el('button', { type: 'button', class: 'help', onclick: () => abrirAjuda() }, '? Como usar')));
+    return;
+  }
   nav.replaceChildren(...estado.playlists.map(p => el('button', { class: 'item' + (p.pasta === selecionada ? ' sel' : ''),
-    onclick: () => { selecionada = p.pasta; filtro = 'todas'; atualizar(); } },
-    el('span', { class: 'nome' }, p.nome),
-    el('span', { class: 'sub' }, `${p.indicadores.prontas}/${p.indicadores.total} prontas · ${SITUACAO[p.situacao]}`))));
+    onclick: () => { selecionada = p.pasta; filtro = 'todas'; ultimaChave = ''; atualizar(); } },
+    el('span', { class: 'nome' }, fonteBadge(p.fonte), p.nome),
+    el('span', { class: 'sub' + (p.situacao === 'nao_iniciada' ? ' falta' : '') },
+      p.situacao === 'nao_iniciada' ? `${p.indicadores.total} faixas · falta iniciar os downloads`
+        : `${p.indicadores.prontas}/${p.indicadores.total} prontas · ${SITUACAO[p.situacao]}`))));
 }
 
 function tile(num, rot, extra) {
   return el('div', { class: 'tile' }, el('div', { class: 'num' }, num), el('div', { class: 'rot' }, rot), extra ? el('div', { class: 'extra' }, extra) : null);
 }
 
+let toastTimer = null;
+function aviso(texto) {
+  const t = document.getElementById('toast');
+  t.textContent = texto; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 6000);
+}
+const AVISO_ACAO = {
+  '/api/rebuscar': 'Pedido de rebusca registrado. Se uma rodada estiver em andamento, ela é encerrada e a rebusca começa em seguida.',
+  '/api/pausar': 'Pausando: a rodada em andamento termina e nada novo começa.',
+  '/api/iniciar': 'Downloads ligados para esta playlist.',
+  '/api/atualizar-regras': 'Playlist atualizada para as regras novas (backup em backups/ dentro da pasta da playlist). As não encontradas voltam para a busca.' };
 async function acao(path, body, confirmar) {
   if (confirmar && !confirm(confirmar)) return;
-  try { await api(path, body); await atualizar(); } catch (e) { alert(e.message); }
+  try { await api(path, body); if (AVISO_ACAO[path]) aviso(AVISO_ACAO[path]); ultimaChave = ''; await atualizar(); }
+  catch (e) { alert(e.message); }
+}
+
+const dataHora = ts => ts ? new Date(ts * 1000).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+function resumoAtualizacao(r) {
+  const partes = [];
+  partes.push(r.novas ? `${r.novas} faixa(s) nova(s) entraram na fila` : 'nenhuma faixa nova');
+  if (r.sairam) partes.push(`${r.sairam} saiu(íram) da playlist`);
+  if (r.voltaram) partes.push(`${r.voltaram} voltou(aram) à playlist`);
+  let texto = 'Lista atualizada: ' + partes.join('; ') + '.';
+  if (!r.lista_completa) texto += ' A fonte entregou só parte da playlist, então nenhuma faixa foi marcada como removida.';
+  else if (!r.novas && !r.sairam && !r.voltaram && !r.saidas_adiadas) texto = 'A lista está igual à da fonte: nada mudou.';
+  if (r.saidas_adiadas) texto += ` ${r.saidas_adiadas} faixa(s) saíram da playlist, mas esta playlist ainda usa o código antigo: clique em "Atualizar para as regras novas" e depois em "Atualizar lista" de novo.`;
+  return texto;
+}
+async function atualizarLista(pasta, confirmar) {
+  if (confirmar && !confirm('Ler a playlist de novo na fonte?\n\n' +
+    '• Faixas novas entram no fim da lista e são buscadas.\n' +
+    '• Faixas que já estão prontas não são tocadas, mesmo que tenham saído da playlist.\n' +
+    '• Faixas que saíram e ainda não foram baixadas deixam de ser buscadas.\n' +
+    '• Um backup é guardado dentro da pasta da playlist.\n\n' +
+    'Se uma rodada estiver em andamento, clique em Pausar antes.')) return;
+  try { const r = await api('/api/atualizar-lista', { pasta }); aviso(resumoAtualizacao(r)); ultimaChave = ''; await atualizar(); }
+  catch (e) { alert(e.message); }
 }
 
 function desenharDetalhe() {
   const box = document.getElementById('detalhe');
-  if (!detalhe) { box.replaceChildren(el('div', { class: 'vazio-grande' }, estado.playlists.length ? 'Escolha uma playlist à esquerda.' : 'Importe uma playlist do Spotify para começar.')); return; }
+  if (!detalhe) { box.replaceChildren(el('div', { class: 'vazio-grande' }, estado.playlists.length ? 'Escolha uma playlist à esquerda.' : 'Importe uma playlist do Spotify ou do YouTube para começar.')); return; }
   const d = detalhe, k = d.indicadores, pasta = d.pasta;
   const botoes = [];
   if (d.situacao === 'nao_iniciada') botoes.push(el('button', { class: 'primary', onclick: () => acao('/api/iniciar', { pasta },
     'Iniciar os downloads desta playlist pela rede Soulseek?') }, 'Iniciar downloads'));
   else if (d.situacao === 'pausada') botoes.push(el('button', { class: 'primary', onclick: () => acao('/api/iniciar', { pasta }) }, 'Retomar'));
   else botoes.push(el('button', { onclick: () => acao('/api/pausar', { pasta }) }, 'Pausar'));
-  botoes.push(el('button', { disabled: (k.aguardando_rebusca + k.nao_encontradas + k.fila_parada) ? null : '',
-    onclick: () => acao('/api/rebuscar', { pasta, posicoes: 'todas' }) }, 'Rebuscar agora'));
+  const algoParaRebuscar = k.aguardando_rebusca + k.nao_encontradas + k.fila_parada;
+  botoes.push(el('button', { disabled: (algoParaRebuscar && !d.rebusca_pendente) ? null : '',
+    title: d.rebusca_pendente ? 'Já há um pedido de rebusca esperando a rodada atual terminar'
+      : algoParaRebuscar ? 'Procura de novo as faixas que não foram achadas' : 'Nada para rebuscar: as faixas já estão na fila de busca',
+    onclick: () => acao('/api/rebuscar', { pasta, posicoes: 'todas' }) }, d.rebusca_pendente ? 'Rebusca pedida…' : 'Rebuscar agora'));
+  botoes.push(el('button', { title: 'Lê a playlist na fonte e acrescenta as faixas novas, sem tocar nas que já estão prontas',
+    onclick: () => atualizarLista(pasta, true) }, 'Atualizar lista'));
   botoes.push(el('button', { onclick: () => acao('/api/abrir', { pasta, alvo: 'destino' }) }, 'Abrir pasta das prontas'));
+  if (!d.regras_novas) botoes.push(el('button', { title: 'Sem perda + MP3 320, buscas de reserva e nomes de catálogo',
+    onclick: () => acao('/api/atualizar-regras', { pasta },
+      'Atualizar esta playlist para as regras novas?\n\n' +
+      '• As faixas que faltam passam a aceitar arquivos sem perda (WAV, FLAC, AIFF, ALAC) e MP3 320, e saem sempre em MP3 320; o original sem perda fica na pasta "Sem perda".\n' +
+      '• Faixas não achadas ganham buscas de reserva e nomes oficiais de catálogo (Deezer, MusicBrainz, Discogs), e voltam para a busca.\n' +
+      '• Faixas já prontas ficam como estão (inclusive em WAV).\n\n' +
+      'Antes de mudar, um backup é guardado dentro da pasta da playlist. Se uma rodada estiver em andamento, pause antes.') },
+    'Atualizar para as regras novas'));
+
+  botoes.push(el('button', { class: 'perigo', style: 'margin-left:auto', title: 'Apaga esta playlist do app e, se você quiser, os arquivos dela no disco',
+    onclick: () => abrirExcluirPlaylist(d) }, 'Excluir playlist'));
 
   const avisos = [];
-  if (d.cortada) avisos.push(el('div', { class: 'aviso' }, `O Spotify só entrega as 100 primeiras faixas: ${k.total} de ${d.total_publico} foram importadas.`));
+  if (d.situacao === 'nao_iniciada') avisos.push(el('div', { class: 'aviso acao' },
+    'Esta playlist ainda não começou a baixar. Confira a lista abaixo (edite ou exclua o que não for música) e clique em "Iniciar downloads" para o app procurar e baixar as faixas. ',
+    el('button', { type: 'button', class: 'mais-ajuda', onclick: () => abrirAjuda('passos') }, 'Como funciona?')));
+  if (d.cortada) avisos.push(el('div', { class: 'aviso' }, d.fonte === 'youtube'
+    ? `O YouTube entrega os 100 primeiros vídeos da página: ${k.total} de ${d.total_publico} foram importados.`
+    : `O Spotify só entrega as 100 primeiras faixas: ${k.total} de ${d.total_publico} foram importadas.`));
+  if (!d.regras_novas) avisos.push(el('div', { class: 'aviso' }, 'Esta playlist usa as regras antigas: não entrega em MP3 320, não aceita todos os formatos sem perda e não faz buscas extras nem consulta catálogos. O botão "Atualizar para as regras novas" muda isso, com backup.'));
+  if (d.indisponiveis) avisos.push(el('div', { class: 'aviso' }, d.indisponiveis === 1
+    ? '1 vídeo da playlist está indisponível no YouTube (removido ou bloqueado aqui) e ficou de fora.'
+    : `${d.indisponiveis} vídeos da playlist estão indisponíveis no YouTube (removidos ou bloqueados aqui) e ficaram de fora.`));
+  const comPalpite = d.faixas.filter(f => f.palpite).length;
+  if (k.revisao) avisos.push(el('div', { class: 'aviso' }, `${k.revisao} faixa(s) em "Revisar": não serão buscadas até você editar o artista e o título, ou excluir as que não são música.` +
+    (comPalpite ? ` Para ${comPalpite} delas os catálogos têm um palpite: confira e clique em "Usar palpite".` : '')));
   const rx = estado.slskd.reconexao;
   if (d.situacao !== 'nao_iniciada' && !estado.slskd.logado && estado.slskd.online && rx && rx.estado === 'tentando')
     avisos.push(el('div', { class: 'aviso' }, 'O Soulseek caiu (por exemplo, porque o Mac dormiu). O app está reconectando sozinho com a conta salva; não precisa fazer nada.'));
@@ -234,7 +451,7 @@ function desenharDetalhe() {
     tile(k.voltaram_fila, 'Voltaram à fila', 'depois de uma falha'),
     tile(k.aguardando_rebusca, 'Aguardando nova busca', d.proxima_rebusca ? 'próxima: ' + hora(d.proxima_rebusca) : null),
     tile(k.nao_encontradas, 'Não encontradas', 'após 7 dias de tentativas'),
-    tile(k.revisao, 'Revisar versão'));
+    tile(k.revisao, 'Revisar', 'editar ou excluir'));
 
   const filtros = el('div', { class: 'filtros' }, ...FILTERS.map(([id, rot]) => el('button', { class: 'small' + (filtro === id ? ' sel' : ''),
     onclick: () => { filtro = id; desenharDetalhe(); } }, rot)),
@@ -242,8 +459,13 @@ function desenharDetalhe() {
       oninput: e => { busca = e.target.value; desenharTabela(); } }));
 
   box.replaceChildren(
-    el('div', { class: 'titulo' }, el('h2', {}, d.nome), el('span', { class: 'pill' }, SITUACAO[d.situacao])),
+    el('div', { class: 'titulo' }, fonteBadge(d.fonte), el('h2', {}, d.nome), el('span', { class: 'pill' }, SITUACAO[d.situacao]),
+      d.excluidas ? el('span', { class: 'tag', title: 'Faixas excluídas não aparecem na lista' }, d.excluidas + ' excluída(s)') : null,
+      d.entrega_mp3 ? el('span', { class: 'tag', title: 'Fonte sem perda (WAV, FLAC, AIFF, ALAC) é convertida para MP3 320; o original fica na pasta Sem perda' }, 'saída MP3 320') : null,
+      d.faixas.some(f => f.sem_perda) ? el('span', { class: 'tag', title: 'Originais na subpasta Sem perda da pasta das prontas' }, d.faixas.filter(f => f.sem_perda).length + ' também sem perda') : null),
     el('div', { class: 'destino' }, 'Faixas prontas em: ' + d.destino),
+    ...(d.lista_verificada_em ? [el('div', { class: 'destino' }, 'Lista conferida com a fonte em ' + dataHora(d.lista_verificada_em) +
+      (d.ultima_atualizacao_lista ? ' · última mudança: ' + resumoAtualizacao(d.ultima_atualizacao_lista).replace(/^Lista atualizada: /, '') : ''))] : []),
     ...avisos, el('div', { class: 'acoes' }, ...botoes), tiles, barra, legenda, filtros, el('div', { id: 'tabela' }));
   desenharTabela();
 }
@@ -254,6 +476,10 @@ function detalheFaixa(f) {
   if (f.formato) partes.push(f.formato);
   if (f.proxima_busca) partes.push('nova busca ' + hora(f.proxima_busca));
   if (f.arquivo) partes.push(f.arquivo);
+  if (f.leitura_invertida) partes.push('achada com artista e título invertidos');
+  if (f.nome_alternativo) partes.push('achada como: ' + f.nome_alternativo);
+  if (f.sem_perda) partes.push('também em ' + f.sem_perda + ' (pasta Sem perda)');
+  if (f.trocas_usuario) partes.push('trocou de usuário ' + f.trocas_usuario + '× (fila parada)');
   return partes.join(' · ');
 }
 
@@ -267,22 +493,63 @@ function desenharTabela() {
     const [seg, icone] = GROUP[f.grupo] || ['nao_encontrada', '?'];
     return el('tr', {},
       el('td', { class: 'num' }, f.posicao),
-      el('td', {}, el('div', {}, f.titulo), el('div', { class: 'art' }, f.artistas)),
+      el('td', {}, el('div', {}, f.titulo, f.editada ? el('span', { class: 'tag' }, 'editada') : null,
+          f.nova_na_lista ? el('span', { class: 'tag', title: 'Entrou na playlist depois da importação' }, 'nova') : null,
+          f.saiu_da_playlist ? el('span', { class: 'tag', title: 'Saiu da playlist na fonte; não é mais buscada' }, 'saiu da playlist') : null,
+          f.pendente ? el('span', { class: 'tag', title: 'Será aplicada quando a rodada atual terminar' }, 'alteração pendente') : null,
+          f.rebusca_pendente ? el('span', { class: 'tag', title: 'Entra assim que a rodada atual terminar' }, 'rebusca pendente') : null),
+        el('div', { class: 'art' }, f.artistas || '—'),
+        f.fonte === 'youtube' && f.titulo_video ? el('div', { class: 'video' },
+          [f.titulo_video !== f.titulo ? 'Vídeo: ' + f.titulo_video : null, f.canal ? 'canal ' + f.canal : null].filter(Boolean).join(' · ') + ' ',
+          f.link ? el('a', { href: f.link, target: '_blank', rel: 'noopener noreferrer' }, 'abrir no YouTube') : null) : null,
+        f.palpite ? blocoPalpite(f) : null),
       el('td', { class: 'num' }, f.duracao || ''),
       el('td', { class: 'st' }, el('span', { class: 'status' }, dot(SEG_COLOR[seg]), el('span', { 'aria-hidden': 'true' }, icone), f.rotulo),
         f.tentativas_rebusca ? el('span', { class: 'volta', title: 'Vezes que voltou para a busca' }, '↻ ' + f.tentativas_rebusca) : null),
       el('td', { class: 'det' }, detalheFaixa(f)),
-      el('td', {}, f.pode_rebuscar ? el('button', { class: 'small', onclick: () => acao('/api/rebuscar', { pasta: detalhe.pasta, posicoes: [f.posicao] }) }, 'Rebuscar') : null));
+      el('td', { class: 'acoes-faixa' },
+        f.pode_rebuscar ? el('button', { class: 'small', onclick: () => acao('/api/rebuscar', { pasta: detalhe.pasta, posicoes: [f.posicao] }) }, 'Rebuscar') : null,
+        f.pode_editar ? el('button', { class: 'small', onclick: () => abrirEditar(f) }, 'Editar') : null,
+        f.pode_excluir ? el('button', { class: 'small perigo', onclick: () => abrirExcluir(f) }, 'Excluir') : null));
   }));
   alvo.replaceChildren(linhas.length ? el('table', {}, el('thead', {}, el('tr', {}, ...['#', 'Faixa', 'Duração', 'Status', 'Detalhe', ''].map(h => el('th', {}, h)))), tbody)
     : el('div', { class: 'vazio' }, 'Nenhuma faixa neste filtro.'));
 }
 
+function duracaoTexto(ms) {
+  const s = Math.round(ms / 1000);
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+function blocoPalpite(f) {
+  const p = f.palpite;
+  return el('div', { class: 'palpite', title: 'Sugestão dos catálogos, conferida com o título e a duração do vídeo. Nada muda até você aceitar.' },
+    el('span', {}, el('span', { class: 'rot' }, 'Palpite: '), p.artists_display + ' – ' + p.title,
+      p.duration_ms && f.sem_duracao ? ' (' + duracaoTexto(p.duration_ms) + ')' : '',
+      el('span', { class: 'rot' }, ' · ' + p.fontes.join(', '))),
+    el('button', { class: 'small primary', onclick: ev => usarPalpite(ev, f) }, 'Usar palpite'));
+}
+async function usarPalpite(ev, f) {
+  const p = f.palpite, corpo = { pasta: detalhe.pasta, posicao: f.posicao, artistas: p.artists, titulo: p.title, palpite: true };
+  if (f.sem_duracao && p.duration_ms) corpo.duracao = p.duration_ms;
+  ev.target.disabled = true;
+  try {
+    const r = await api('/api/editar', corpo);
+    aviso(r.aplicado === false ? r.mensagem : `Faixa ${f.posicao} renomeada para "${p.artists_display} – ${p.title}" e de volta para a busca.`);
+    ultimaChave = ''; await atualizar();
+  } catch (e) { alert(e.message); ev.target.disabled = false; }
+}
+
+let ultimaChave = '';
 async function atualizar() {
   try {
     estado = await api('/api/estado');
     if (!selecionada && estado.playlists.length) selecionada = estado.playlists[0].pasta;
     detalhe = selecionada ? await api('/api/playlist?pasta=' + encodeURIComponent(selecionada)).catch(() => null) : null;
+    // Só redesenha quando algo mudou: redesenhar a cada 4 s engolia cliques no meio do redesenho.
+    const chave = JSON.stringify([estado, detalhe, selecionada, filtro], (k, v) =>
+      (k === 'agora' || k === 'verificado_em' || k === 'ultimo_ciclo') ? undefined : v);
+    if (chave === ultimaChave) return;
+    ultimaChave = chave;
     desenharTopo(); desenharLista();
     const ativo = document.activeElement;
     const digitando = ativo && ativo.type === 'search';
@@ -305,16 +572,217 @@ document.getElementById('importar').onclick = async () => {
   const link = document.getElementById('link').value.trim(), destino = document.getElementById('destino').value.trim();
   if (!link || !destino) { msg.replaceChildren(el('div', { class: 'aviso erro' }, 'Informe o link e a pasta.')); return; }
   const botao = document.getElementById('importar');
-  botao.disabled = true; msg.replaceChildren(el('div', { class: 'ajuda' }, 'Lendo a playlist no Spotify…'));
+  const fonte = detectarFonte(link);
+  botao.disabled = true; msg.replaceChildren(el('div', { class: 'ajuda' }, 'Lendo a playlist' + (fonte ? ' no ' + FONTE_NOME[fonte] : '') + '…'));
   try {
     const r = await api('/api/importar', { link, destino });
+    if (r.ok === false && r.existente) {
+      msg.replaceChildren(el('div', { class: 'aviso' }, r.mensagem + ' '),
+        el('button', { type: 'button', class: 'primary', onclick: async () => {
+          dlg.close(); document.getElementById('link').value = ''; selecionada = r.existente;
+          await atualizarLista(r.existente, false); } }, 'Atualizar a lista desta playlist'));
+      return;
+    }
     try { localStorage.setItem('destino', destino); } catch (e) {}
     selecionada = r.pasta; dlg.close(); document.getElementById('link').value = '';
     await atualizar();
-    if (r.cortada) alert(`Importadas ${r.faixas} de ${r.total_publico} faixas: o Spotify só entrega as 100 primeiras.`);
+    perguntarIniciar(r);
   } catch (e) { msg.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); }
   finally { botao.disabled = false; }
 };
+// Ajuda: uma folha por cima do painel, na mesma aba. Fecha por botão, Esc ou pelo Voltar do navegador. ---
+const dlgAjuda = document.getElementById('dlg-ajuda'), corpoAjuda = document.getElementById('ajuda-corpo');
+let ajudaCarregada = false;
+async function carregarAjuda() {
+  if (ajudaCarregada) return;
+  const res = await fetch('/ajuda');
+  if (!res.ok) throw new Error('Não consegui carregar a ajuda.');
+  const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+  const estilo = document.createElement('style');
+  estilo.textContent = doc.querySelector('style').textContent;
+  document.head.append(estilo);
+  corpoAjuda.replaceChildren(document.adoptNode(doc.getElementById('aj')));
+  corpoAjuda.querySelectorAll('.aj-indice a, .aj a[href^="#"]').forEach(a => a.addEventListener('click', ev => {
+    ev.preventDefault(); irParaSecao(a.getAttribute('href').slice(1));
+  }));
+  ajudaCarregada = true;
+}
+function irParaSecao(id) {
+  const alvo = id && corpoAjuda.querySelector('#' + CSS.escape(id));
+  if (alvo) corpoAjuda.scrollTo({ top: alvo.offsetTop - 8 }); else corpoAjuda.scrollTo({ top: 0 });
+}
+async function abrirAjuda(secao) {
+  try { await carregarAjuda(); } catch (e) { alert(e.message); return; }
+  if (!dlgAjuda.open) { dlgAjuda.showModal(); history.pushState({ ajuda: true }, '', '#ajuda'); }
+  irParaSecao(secao);
+}
+function fecharAjuda() { if (history.state && history.state.ajuda) history.back(); else if (dlgAjuda.open) dlgAjuda.close(); }
+window.addEventListener('popstate', () => { if (dlgAjuda.open) dlgAjuda.close(); });
+dlgAjuda.addEventListener('cancel', ev => { ev.preventDefault(); fecharAjuda(); });
+document.getElementById('ajuda-voltar').onclick = fecharAjuda;
+document.getElementById('ajuda-fechar').onclick = fecharAjuda;
+document.getElementById('ajuda-abrir').onclick = () => abrirAjuda();
+document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('[data-ajuda]'); if (b) abrirAjuda(b.dataset.ajuda); });
+
+const dlgIniciar = document.getElementById('dlg-iniciar');
+function perguntarIniciar(r) {
+  document.getElementById('iniciar-nome').textContent = r.nome || r.pasta;
+  document.getElementById('iniciar-resumo').textContent = `${r.faixas} faixa(s) na lista` +
+    (r.cortada ? ` (a playlist tem ${r.total_publico}; só as 100 primeiras são lidas)` : '') + '.';
+  document.getElementById('iniciar-agora').onclick = async () => {
+    dlgIniciar.close();
+    await acao('/api/iniciar', { pasta: r.pasta });
+  };
+  dlgIniciar.showModal();
+}
+document.getElementById('iniciar-depois').onclick = () => dlgIniciar.close();
+document.getElementById('link').addEventListener('input', e => {
+  const fonte = detectarFonte(e.target.value);
+  document.getElementById('fonte-detectada').replaceChildren(fonte ? fonteBadge(fonte) : '');
+});
+
+// Editar -------------------------------------------------------------------
+const dlgEditar = document.getElementById('dlg-editar'), msgEditar = document.getElementById('msg-editar');
+let faixaEditada = null;
+function abrirEditar(f) {
+  faixaEditada = f; msgEditar.replaceChildren();
+  document.getElementById('editar-pos').textContent = '#' + f.posicao;
+  document.getElementById('editar-artistas').value = f.artistas || '';
+  document.getElementById('editar-titulo').value = f.titulo || '';
+  document.getElementById('editar-duracao-bloco').hidden = !f.sem_duracao;
+  document.getElementById('editar-duracao').value = f.sem_duracao && f.palpite && f.palpite.duration_ms ? duracaoTexto(f.palpite.duration_ms) : '';
+  const original = document.getElementById('editar-original');
+  original.hidden = !f.titulo_video;
+  if (f.titulo_video) original.replaceChildren(el('span', { class: 'rot' }, 'Título do vídeo no YouTube: '), f.titulo_video,
+    f.canal ? el('span', { class: 'rot' }, ' · canal ' + f.canal) : null, ' ',
+    f.link ? el('a', { href: f.link, target: '_blank', rel: 'noopener noreferrer' }, 'abrir') : null);
+  dlgEditar.showModal();
+  document.getElementById(f.artistas ? 'editar-titulo' : 'editar-artistas').focus();
+}
+document.getElementById('editar-cancelar').onclick = () => dlgEditar.close();
+document.getElementById('editar-trocar').onclick = () => {
+  const a = document.getElementById('editar-artistas'), t = document.getElementById('editar-titulo');
+  [a.value, t.value] = [t.value, a.value];
+};
+document.getElementById('form-editar').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const artistas = document.getElementById('editar-artistas').value.trim(), titulo = document.getElementById('editar-titulo').value.trim();
+  if (!artistas || !titulo) { msgEditar.replaceChildren(el('div', { class: 'aviso erro' }, 'Informe artista e título.')); return; }
+  const duracao = faixaEditada.sem_duracao ? document.getElementById('editar-duracao').value.trim() : '';
+  if (faixaEditada.sem_duracao && !duracao) { msgEditar.replaceChildren(el('div', { class: 'aviso erro' }, 'Informe a duração (minutos:segundos).')); return; }
+  const botao = document.getElementById('editar-salvar'); botao.disabled = true;
+  try {
+    const corpo = { pasta: detalhe.pasta, posicao: faixaEditada.posicao, artistas, titulo };
+    if (duracao) corpo.duracao = duracao;
+    const r = await api('/api/editar', corpo);
+    if (r.aplicado === false) { msgEditar.replaceChildren(el('div', { class: 'aviso' }, r.mensagem)); setTimeout(() => dlgEditar.close(), 3000); }
+    else dlgEditar.close();
+    await atualizar();
+  } catch (e) { msgEditar.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); }
+  finally { botao.disabled = false; }
+});
+
+// Excluir ------------------------------------------------------------------
+const dlgExcluir = document.getElementById('dlg-excluir'), msgExcluir = document.getElementById('msg-excluir');
+const campoExcluir = document.getElementById('excluir-confirmacao'), botaoExcluir = document.getElementById('excluir-confirmar');
+const palavraOk = () => campoExcluir.value.trim().toLocaleLowerCase('pt-BR') === 'excluir';
+let faixaExcluida = null;
+function abrirExcluir(f) {
+  faixaExcluida = f; msgExcluir.replaceChildren(); campoExcluir.value = ''; botaoExcluir.disabled = true;
+  document.getElementById('excluir-pos').textContent = '#' + f.posicao;
+  document.getElementById('excluir-faixa').replaceChildren(el('strong', {}, f.titulo || ''), f.artistas ? ' — ' + f.artistas : '',
+    f.titulo_video ? el('div', { class: 'rot' }, 'Vídeo: ' + f.titulo_video) : null);
+  dlgExcluir.showModal(); campoExcluir.focus();
+}
+campoExcluir.addEventListener('input', () => { botaoExcluir.disabled = !palavraOk(); });
+document.getElementById('excluir-cancelar').onclick = () => dlgExcluir.close();
+document.getElementById('form-excluir').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  if (!palavraOk()) { msgExcluir.replaceChildren(el('div', { class: 'aviso erro' }, 'Digite a palavra excluir para confirmar.')); return; }
+  botaoExcluir.disabled = true;
+  try {
+    const r = await api('/api/excluir', { pasta: detalhe.pasta, posicao: faixaExcluida.posicao, confirmacao: campoExcluir.value });
+    if (r.aplicado === false) { msgExcluir.replaceChildren(el('div', { class: 'aviso' }, r.mensagem)); setTimeout(() => dlgExcluir.close(), 3000); }
+    else dlgExcluir.close();
+    await atualizar();
+  } catch (e) { msgExcluir.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); botaoExcluir.disabled = !palavraOk(); }
+});
+
+// Excluir playlist ------------------------------------------------------------
+const dlgXP = document.getElementById('dlg-excluir-playlist'), msgXP = document.getElementById('msg-xp');
+const campoXP = document.getElementById('xp-confirmacao'), botaoXP = document.getElementById('xp-confirmar');
+const okXP = () => campoXP.value.trim().toLocaleLowerCase('pt-BR') === 'excluir';
+const mb = b => b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : b >= 1048576 ? Math.round(b / 1048576) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+let pastaXP = null;
+function previaXP(p) {
+  const linha = (rot, x, onde) => el('li', {}, x.arquivos ? el('strong', {}, `${x.arquivos} arquivo(s)`) : 'nenhum arquivo', x.arquivos ? ` (${mb(x.bytes)}) ` : ' ', rot, onde ? el('div', { class: 'rot' }, onde) : null);
+  return el('div', {}, el('div', {}, 'Será apagado:'), el('ul', { style: 'margin:6px 0;padding-left:18px' },
+    el('li', {}, 'a playlist no app: catálogo, andamento, backups e a pasta dela'),
+    linha('prontas para o Rekordbox', p.prontas, p.destino),
+    linha('cópias sem perda', p.sem_perda),
+    linha('baixados do Soulseek', p.downloads, p.downloads.pasta),
+    p.transferencias_ativas ? el('li', {}, `${p.transferencias_ativas} transferência(s) em andamento serão canceladas`) : null));
+}
+async function abrirExcluirPlaylist(d) {
+  pastaXP = d.pasta; msgXP.replaceChildren(); campoXP.value = ''; botaoXP.disabled = true;
+  document.getElementById('xp-arquivos').checked = true;
+  document.getElementById('xp-nome').textContent = d.nome || d.pasta;
+  document.getElementById('xp-previa').textContent = 'Calculando o que será apagado…';
+  dlgXP.showModal(); campoXP.focus();
+  try { document.getElementById('xp-previa').replaceChildren(previaXP(await api('/api/excluir-playlist-previa', { pasta: d.pasta }))); }
+  catch (e) { document.getElementById('xp-previa').replaceChildren(el('div', { class: 'aviso erro' }, e.message)); }
+}
+campoXP.addEventListener('input', () => { botaoXP.disabled = !okXP(); });
+document.getElementById('xp-cancelar').onclick = () => dlgXP.close();
+document.getElementById('form-excluir-playlist').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  if (!okXP()) { msgXP.replaceChildren(el('div', { class: 'aviso erro' }, 'Digite a palavra excluir para confirmar.')); return; }
+  botaoXP.disabled = true;
+  try {
+    const r = await api('/api/excluir-playlist', { pasta: pastaXP, confirmacao: campoXP.value,
+      apagar_arquivos: document.getElementById('xp-arquivos').checked });
+    dlgXP.close(); selecionada = null; detalhe = null; ultimaChave = '';
+    aviso(`Playlist "${r.nome}" excluída.` + (r.arquivos_mantidos ? ' Os arquivos do disco foram mantidos.'
+      : (r.arquivos_apagados ? ` ${r.arquivos_apagados} arquivo(s) apagado(s) (${mb(r.bytes_apagados)}).` : ' Não havia arquivos no disco para apagar.')) +
+      (r.pastas_mantidas.length ? ' A pasta ' + r.pastas_mantidas[0] + ' ficou porque tem arquivos que não são do app.' : ''));
+    await atualizar();
+  } catch (e) { msgXP.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); botaoXP.disabled = !okXP(); }
+});
+
+// Catálogos (token do Discogs) -----------------------------------------------
+const dlgCat = document.getElementById('dlg-catalogos'), msgCat = document.getElementById('msg-catalogos');
+function statusCatalogos() {
+  const c = (estado && estado.catalogos) || {};
+  document.getElementById('catalogos-status').replaceChildren(dot(c.discogs ? 'var(--good)' : 'var(--skip)'), ' ',
+    c.discogs ? 'Discogs conectado' + (c.discogs_usuario ? ' como ' + c.discogs_usuario : '') + '. Deezer e MusicBrainz sempre ativos.'
+              : 'Discogs não configurado. Deezer e MusicBrainz já funcionam sem conta.');
+  document.getElementById('catalogos-remover').hidden = !c.discogs;
+}
+document.getElementById('catalogos').onclick = () => {
+  msgCat.replaceChildren(); document.getElementById('discogs-token').value = '';
+  statusCatalogos(); dlgCat.showModal(); document.getElementById('discogs-token').focus();
+};
+document.getElementById('catalogos-cancelar').onclick = () => dlgCat.close();
+document.getElementById('form-catalogos').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const campo = document.getElementById('discogs-token'), token = campo.value.trim();
+  if (!token) { msgCat.replaceChildren(el('div', { class: 'aviso erro' }, 'Cole o token do Discogs.')); return; }
+  const botao = document.getElementById('catalogos-salvar'); botao.disabled = true;
+  msgCat.replaceChildren(el('div', { class: 'ajuda' }, 'Conferindo o token no Discogs…'));
+  try {
+    const r = await api('/api/catalogos', { discogs_token: token });
+    campo.value = '';
+    await atualizar(); statusCatalogos();
+    msgCat.replaceChildren(el('div', { class: 'aviso' }, 'Token salvo' + (r.discogs_usuario ? ' (conta ' + r.discogs_usuario + ')' : '') + '.'));
+  } catch (e) { msgCat.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); }
+  finally { botao.disabled = false; }
+});
+document.getElementById('catalogos-remover').onclick = async () => {
+  try { await api('/api/catalogos', { remover: true }); await atualizar(); statusCatalogos();
+    msgCat.replaceChildren(el('div', { class: 'aviso' }, 'Token removido deste Mac.')); }
+  catch (e) { msgCat.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); }
+};
+
 const dlgConta = document.getElementById('dlg-conta'), msgConta = document.getElementById('msg-conta');
 async function reconectar(ev) {
   const botao = ev && ev.target;
