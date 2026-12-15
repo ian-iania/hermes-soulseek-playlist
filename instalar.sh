@@ -7,7 +7,7 @@
 #
 #   --atualizar     troca o código já instalado pelo do repositório (guarda o antigo
 #                   em tools/.backup-<data>); playlists, downloads e config ficam intactos
-#   --abrir         abre o painel "Soulseek Playlist" ao final
+#   --abrir         abre o painel "Garimpo Digital" ao final
 #   --sem-homebrew  não usa Homebrew nem Command Line Tools: baixa Python e ffmpeg
 #                   prontos para ~/.local/opt/soulseek-playlist (funciona em conta
 #                   comum, sem administrador). Padrão quando o Homebrew não está
@@ -32,7 +32,7 @@ SLSKD_URL="https://github.com/slskd/slskd/releases/download/${SLSKD_VERSAO}/slsk
 SLSKD_DIR="$HOME/.local/opt/slskd/$SLSKD_VERSAO"
 SLSKD_DADOS="$HOME/Library/Application Support/slskd"
 SLSKD_APP="$HOME/Applications/slskd.app"
-PAINEL_APP="$HOME/Applications/Soulseek Playlist.app"
+PAINEL_APP="$HOME/Applications/Garimpo Digital.app"
 PAINEL_PORTA=5031
 KEYCHAIN_ITEM="slskd-painel-local"
 HERMES_URL="https://hermes-agent.nousresearch.com/install.sh"
@@ -369,7 +369,13 @@ LAUNCH
 fi
 
 # 8b. Painel --------------------------------------------------------------------
-passo "8b. App ~/Applications/Soulseek Playlist.app (painel)"
+passo "8b. App ~/Applications/Garimpo Digital.app (painel)"
+# O app se chamava "Soulseek Playlist". Só o lançador que este instalador criou (confere pelo identificador) é trocado.
+ANTIGO_APP="$HOME/Applications/Soulseek Playlist.app"
+if [ -f "$ANTIGO_APP/Contents/Info.plist" ] && grep -q 'local.soulseek-playlist.painel' "$ANTIGO_APP/Contents/Info.plist"; then
+  if [ "$DRY_RUN" = 1 ]; then printf '  [dry-run] remover o lançador antigo %s (agora: Garimpo Digital)\n' "$ANTIGO_APP"
+  else rm -rf "$ANTIGO_APP"; ok "lançador antigo 'Soulseek Playlist' trocado por 'Garimpo Digital'"; fi
+fi
 if [ -d "$PAINEL_APP" ] && [ "$ATUALIZAR" = 0 ]; then ok "já existe"; else
   run mkdir -p "$PAINEL_APP/Contents/MacOS"
   if [ "$DRY_RUN" = 0 ]; then
@@ -377,11 +383,11 @@ if [ -d "$PAINEL_APP" ] && [ "$ATUALIZAR" = 0 ]; then ok "já existe"; else
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleName</key><string>Soulseek Playlist</string>
+  <key>CFBundleName</key><string>Garimpo Digital</string>
   <key>CFBundleIdentifier</key><string>local.soulseek-playlist.painel</string>
   <key>CFBundleVersion</key><string>1.1</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleExecutable</key><string>soulseek-playlist</string>
+  <key>CFBundleExecutable</key><string>garimpo-digital</string>
   <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST
@@ -414,8 +420,8 @@ done
 /usr/bin/osascript -e 'display alert "O painel não iniciou" message "Veja operations/painel.log na pasta Soulseek-Playlist."'
 exit 1
 LAUNCH
-    } > "$PAINEL_APP/Contents/MacOS/soulseek-playlist"
-    chmod 700 "$PAINEL_APP/Contents/MacOS/soulseek-playlist"
+    } > "$PAINEL_APP/Contents/MacOS/garimpo-digital"
+    chmod 700 "$PAINEL_APP/Contents/MacOS/garimpo-digital"
   fi
   ok "criado; abre o painel em http://127.0.0.1:$PAINEL_PORTA (só local), sobe o slskd se preciso"
 fi
@@ -445,7 +451,7 @@ fi
 passo "Resumo"
 ok "App em $DESTINO (python: $DESTINO/.venv/bin/python; modo $MODO)"
 ok "slskd em $SLSKD_DIR; painel e API em http://127.0.0.1:5030 (só local)"
-echo "  Próximo passo: abra o app Soulseek Playlist (em ~/Applications), conecte a conta"
+echo "  Próximo passo: abra o app Garimpo Digital (em ~/Applications), conecte a conta"
 echo "  Soulseek no painel do slskd e importe uma playlist pelo link do Spotify."
 echo "  Com o Hermes: cd \"$DESTINO\" && hermes --tui  (ele segue o .hermes.md)."
 echo "  Sem o Hermes: siga hermes/HERMES.md, seção \"Criar uma playlist nova\"."

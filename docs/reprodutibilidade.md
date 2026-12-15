@@ -20,7 +20,7 @@ Leigos: uma linha no Terminal (`instalar-web.sh`), que baixa o código do GitHub
 | Contexto do Hermes | Sim | Copia `hermes/HERMES.md` para `~/Music/Soulseek-Playlist/.hermes.md` |
 | slskd | Sim | Baixa o zip `osx-arm64` do GitHub e confere o SHA-256 oficial antes de descompactar |
 | Configuração do slskd | Em parte | Gera `slskd.yml` (chmod 600) com chave de API e senha aleatórias; a senha do painel vai para o Keychain. A conta Soulseek entra por `SOULSEEK_USUARIO`/`SOULSEEK_SENHA` ou pelo painel. |
-| Lançadores | Sim | Cria `~/Applications/slskd.app` e `~/Applications/Soulseek Playlist.app` (sobe slskd e painel, abre o navegador); nenhum inicia no login |
+| Lançadores | Sim | Cria `~/Applications/slskd.app` e `~/Applications/Garimpo Digital.app` (sobe slskd e painel, abre o navegador); nenhum inicia no login |
 | Atualização | Com `--atualizar` | Troca o código de uma instalação anterior e guarda o antigo em `tools/.backup-<data>`; sem a opção, o script para e avisa |
 | Hermes | Em parte, opcional | Baixa o instalador oficial, mostra o SHA-256 e instala. O login do LLM e a configuração de segurança ficam com você (`hermes/RUNBOOK.md`). |
 

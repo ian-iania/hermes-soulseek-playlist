@@ -5,7 +5,7 @@ O sistema tem quatro camadas. Só as três primeiras são necessárias para baix
 | Camada | Onde fica | Papel |
 | --- | --- | --- |
 | App Python | `~/Music/Soulseek-Playlist/tools/canonical-app` e uma cópia em cada `<Playlist>/app` | Busca, escolhe, baixa e valida |
-| Painel | `~/Music/Soulseek-Playlist/tools/painel.py`, aberto pelo app `~/Applications/Soulseek Playlist.app` | Página em `127.0.0.1:5031`; importa playlists, mostra o progresso e mantém o worker que roda downloads e re-buscas |
+| Painel | `~/Music/Soulseek-Playlist/tools/painel.py`, aberto pelo app `~/Applications/Garimpo Digital.app` | Página em `127.0.0.1:5031`; importa playlists, mostra o progresso e mantém o worker que roda downloads e re-buscas |
 | slskd | `~/.local/opt/slskd/<versão>`, config em `~/Library/Application Support/slskd/slskd.yml` | Cliente Soulseek com API REST, ouvindo só em `127.0.0.1:5030` |
 | Hermes Agent (opcional) | `~/.hermes` | Agente que cria playlists e opera o app por conversa, com aprovação manual de comandos |
 

@@ -45,7 +45,7 @@ MAX_BODY = 64 * 1024
 INDEX = HERE / 'painel' / 'index.html'
 AJUDA = HERE / 'painel' / 'ajuda.html'
 # Nome mostrado ao usuário (título, cabeçalho, guia). Trocar aqui muda tudo; as pastas e o instalador não dependem dele.
-NOME_APP = 'Soulseek Playlist'
+NOME_APP = 'Garimpo Digital'
 
 
 def render_page(path):
@@ -162,7 +162,7 @@ class Worker(threading.Thread):
     def reconectar_se_preciso(self, slskd):
         """Conta configurada, conta caída e música para buscar: pede a reconexão sozinho."""
         if not slskd['online']:
-            return  # slskd fora do ar: quem o liga é o app Soulseek Playlist
+            return  # slskd fora do ar: quem o liga é o app Garimpo Digital
         self.reconexao.observar(slskd['logado'], now())
         if slskd['logado'] or not self.conta.current_username():
             return

@@ -52,7 +52,7 @@ Nome de usuário Soulseek (Enter para pular):
 
 - A instalação baixa uns 300 MB e roda os testes do app. Leva de 5 a 15 minutos.
 - Se o Mac perguntar se o **slskd** pode aceitar conexões de rede, clique em **Permitir**.
-- No fim, o navegador abre o painel do **Soulseek Playlist**. Pode fechar o Terminal.
+- No fim, o navegador abre o painel do **Garimpo Digital**. Pode fechar o Terminal.
 
 ## Passo 5 — Baixar a primeira playlist
 
@@ -65,7 +65,7 @@ O topo do painel deve dizer **"Soulseek conectado"**. Se disser "desconectada", 
 
 ## No dia a dia
 
-- **Abrir o app:** **Command + espaço**, digite `Soulseek Playlist` e aperte **Enter**. Ele também fica no Finder em **Ir** → **Início** → **Aplicativos**.
+- **Abrir o app:** **Command + espaço**, digite `Garimpo Digital` e aperte **Enter**. Ele também fica no Finder em **Ir** → **Início** → **Aplicativos**.
 - **Deixe o Mac ligado e acordado** enquanto baixa. Fechar a tampa ou deixar o Mac dormir pausa os downloads; quando o Mac acorda, o app reconecta sozinho ao Soulseek (a conta fica salva) e os downloads continuam. Se você desligar o Mac, abra o app de novo depois.
 - **Pausar e retomar:** botões **Pausar** e **Retomar** no painel.
 - **Onde ficam as músicas:** na pasta que você escolheu, numa subpasta com o nome da playlist. O botão **Abrir pasta das prontas** abre essa pasta.
@@ -84,7 +84,7 @@ Os mais frequentes estão abaixo. Explicações completas, com causas e comandos
 | "Conta Soulseek desconectada" depois de já ter funcionado | A mesma conta foi aberta em outro programa Soulseek (SoulseekQt, Nicotine+, outro computador). O Soulseek aceita uma conexão por conta. Feche o outro programa e clique em **Reconectar** no topo do painel. |
 | "Conta Soulseek desconectada" desde o começo | O nome já é de outra pessoa ou a senha está errada. No painel, clique em **Conta Soulseek** (no topo) e informe outro nome ou a senha certa. |
 | "Nenhuma conta Soulseek configurada" | Clique em **Conta Soulseek** e informe nome e senha. |
-| "slskd fora do ar" | Feche a aba do painel e abra o app **Soulseek Playlist** de novo. |
+| "slskd fora do ar" | Feche a aba do painel e abra o app **Garimpo Digital** de novo. |
 | "Playlist não encontrada" | O app só enxerga playlists **públicas**. No Spotify: **"…"** → **Tornar pública**, e importe de novo. Depois da importação ela pode voltar a privada. |
 | Muitas faixas em "Erro na busca" | A conta caiu durante as buscas. Quando o topo mostrar "Soulseek conectado", clique em **Rebuscar agora**. |
 | "Importadas 100 de N faixas" | O Spotify só entrega as 100 primeiras. Divida a playlist em partes de até 100. |
@@ -97,7 +97,7 @@ Os mais frequentes estão abaixo. Explicações completas, com causas e comandos
 
 Apague estes itens. No Finder, **Command + Shift + .** mostra as pastas ocultas, e **Ir** → **Ir para a Pasta…** abre os caminhos com `~`.
 
-- `~/Applications/Soulseek Playlist.app` e `~/Applications/slskd.app`
+- `~/Applications/Garimpo Digital.app` e `~/Applications/slskd.app`
 - `~/Music/Soulseek-Playlist` (atenção: se a pasta das músicas prontas estiver dentro dela, copie as músicas antes)
 - `~/.local/opt/soulseek-playlist`, `~/.local/opt/slskd` e `~/.local/share/soulseek-playlist`
 - `~/Library/Application Support/slskd`

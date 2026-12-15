@@ -1,10 +1,12 @@
-# Soulseek Playlist
+# Garimpo Digital
+
+*Antes chamado Soulseek Playlist. Se você já tem o app instalado, ao atualizar o ícone em `~/Applications` passa a se chamar Garimpo Digital; as pastas e as playlists continuam onde estavam.*
 
 Cole o link de uma playlist do Spotify ou do YouTube e escolha uma pasta: o app procura cada música na rede Soulseek, confere a qualidade e salva MP3 320 prontos para usar no Rekordbox (quando acha a versão sem perda, guarda uma cópia dela também). Um painel no navegador mostra o que já baixou, o que está na fila e o que será procurado de novo.
 
 > O Soulseek é uma rede de compartilhamento entre pessoas. Baixar apenas o que você tem direito de usar é responsabilidade de quem usa o app.
 
-![Painel do Soulseek Playlist com dados de exemplo](docs/painel.png)
+![Painel do Garimpo Digital com dados de exemplo](docs/painel.png)
 
 ## Instalar em 3 passos
 
@@ -25,7 +27,7 @@ No fim, o painel abre no navegador. Para atualizar para uma versão nova, cole a
 
 ```mermaid
 flowchart LR
-    S["Sua playlist<br/>no Spotify ou YouTube"] -->|"1. lê a lista"| A["Soulseek Playlist<br/>no seu Mac"]
+    S["Sua playlist<br/>no Spotify ou YouTube"] -->|"1. lê a lista"| A["Garimpo Digital<br/>no seu Mac"]
     A -->|"2. procura cada música"| R["Rede Soulseek<br/>computadores de outras pessoas"]
     R -->|"3. envia o arquivo"| A
     A -->|"4. confere e salva"| P["Sua pasta de músicas<br/>MP3 320"]
@@ -87,7 +89,7 @@ flowchart TD
     C3 --> C4["Baixa o slskd<br/>e confere a assinatura"]
     C4 --> C5["Pergunta sua conta Soulseek"]
     C5 --> C6["Roda os testes do app"]
-    C6 --> C7["Cria o app Soulseek Playlist"]
+    C6 --> C7["Cria o app Garimpo Digital"]
     C7 --> C8["Abre o painel no navegador"]
 ```
 
@@ -98,7 +100,7 @@ flowchart TD
 | ffmpeg e ffprobe | Leem e convertem o áudio na conferência | `~/.local/opt/soulseek-playlist/ffmpeg` | ~130 MB |
 | slskd | Programa que conversa com a rede Soulseek | `~/.local/opt/slskd` | ~140 MB |
 | Configuração do slskd | Guarda sua conta Soulseek | `~/Library/Application Support/slskd` | < 1 MB |
-| App **Soulseek Playlist** | Liga tudo e abre o painel com um clique | `~/Applications` | < 1 MB |
+| App **Garimpo Digital** | Liga tudo e abre o painel com um clique | `~/Applications` | < 1 MB |
 
 No total são uns 350 MB, mais as músicas: MP3 320 ocupa ~10 MB por faixa; a cópia sem perda (WAV ou FLAC), quando existe, ocupa ~30 a 50 MB.
 
@@ -114,7 +116,7 @@ Cada arquivo baixado é conferido pela sua "impressão digital" (SHA-256); se n�
 
 O botão roxo **? Como usar**, no topo do painel, abre um guia ilustrado dentro do próprio app: o fluxo completo, como preparar playlists do Spotify e do YouTube, o que são os catálogos, os formatos aceitos e o significado de cada estado. Ele fecha com **Voltar ao painel**, com a tecla Esc ou com o botão Voltar do navegador, e também fica disponível em `http://127.0.0.1:5031/ajuda`.
 
-1. Abra o app **Soulseek Playlist**: **Command + espaço**, digite `Soulseek Playlist` e aperte **Enter**.
+1. Abra o app **Garimpo Digital**: **Command + espaço**, digite `Garimpo Digital` e aperte **Enter**.
 2. Clique em **+ Nova playlist**, cole o link da playlist do Spotify (no Spotify: **⋯** → **Compartilhar** → **Copiar link**) ou do YouTube (na playlist: **Compartilhar** → **Copiar**) e clique em **Escolher…** para escolher ou criar a pasta das músicas. O painel mostra de qual serviço é o link.
 3. Clique em **Importar**. Aparece um aviso dizendo que **nada foi baixado ainda**: clique em **Iniciar downloads** ali mesmo para começar, ou escolha "Conferir a lista primeiro". Nesse caso a playlist fica na barra da esquerda como "falta iniciar os downloads", com o botão azul **Iniciar downloads** no alto da página dela.
 4. Quando a playlist ganhar músicas novas, abra-a no painel e clique em **Atualizar lista**: o app lê a playlist de novo e acrescenta só as faixas novas ao fim da fila, sem mexer nas que já estão prontas.

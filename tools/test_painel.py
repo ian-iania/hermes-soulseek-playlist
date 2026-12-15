@@ -125,7 +125,7 @@ class ServerTests(ServerFixture, unittest.TestCase):
     def test_serves_page_and_state(self):
         status, page = self.call('GET', '/')
         self.assertEqual(status, 200)
-        self.assertIn(b'Soulseek Playlist', page)
+        self.assertIn(painel.NOME_APP.encode(), page)
         status, state = self.call('GET', '/api/estado')
         self.assertEqual(status, 200)
         self.assertEqual([p['pasta'] for p in state['playlists']], ['Minha'])

@@ -9,7 +9,7 @@ O painel tem um link **Problemas?** no topo que abre esta página.
 ```mermaid
 flowchart TD
     A[Algo não funciona] --> B{O que diz o topo do painel?}
-    B -->|slskd fora do ar| C[Abra o app Soulseek Playlist de novo]
+    B -->|slskd fora do ar| C[Abra o app Garimpo Digital de novo]
     B -->|Conta desconectada| D{A mesma conta está aberta<br/>em outro programa Soulseek?}
     D -->|Sim| E[Feche o outro programa<br/>e clique em Reconectar]
     D -->|Não| F[Conta Soulseek: confira nome e senha<br/>ou crie outro nome]
@@ -65,7 +65,7 @@ Clique em **Conta Soulseek** e informe nome e senha.
 
 O slskd é o programa que conversa com a rede Soulseek. Ele para quando o Mac é desligado ou quando alguém o encerra.
 
-**O que fazer:** feche a aba do painel e abra o app **Soulseek Playlist** de novo (Command + espaço, digite `Soulseek Playlist`, Enter).
+**O que fazer:** feche a aba do painel e abra o app **Garimpo Digital** de novo (Command + espaço, digite `Garimpo Digital`, Enter).
 
 ### Ver o que o slskd registrou
 
