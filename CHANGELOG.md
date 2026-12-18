@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 1.2.1
+
+- Corrige o compartilhamento da 1.2.0: o slskd recusava subir quando várias playlists tinham a pasta de entrega com o mesmo nome ("Prontas para Rekordbox") por colisão de apelido. Agora cada pasta compartilhada recebe um apelido único (o nome da playlist) e as entradas da 1.2.0 são migradas sozinhas.
+- Se, mesmo assim, o slskd não subir 90 segundos depois de o app mudar as pastas compartilhadas, o app desliga o compartilhamento e restaura a lista anterior em vez de deixar o slskd fora do ar.
+
 ## 1.2.0
 
 - **Compartilhamento automático**: o app agora compartilha no Soulseek a pasta de faixas prontas de cada playlist (existentes e novas), gravando em `shares.directories` do slskd.yml e reiniciando o slskd uma vez quando a lista muda. Só as pastas de entrega são compartilhadas — nunca a pasta do app, Downloads ou Incompletos; pastas que você já compartilhava ficam como estão. Quem não compartilha nada costuma ser ignorado na rede, o que piora buscas e downloads. Botão **Compartilhamento** no topo liga/desliga (desligar remove só o que o app adicionou).

@@ -8,6 +8,7 @@ só remove o que ele mesmo adicionou, e só quando o compartilhamento é desliga
 """
 
 import json
+import re
 from pathlib import Path
 
 import runner
@@ -48,25 +49,52 @@ def _dentro(filho, pai):
         return False
 
 
+def caminho_da_entrada(entry):
+    """Caminho de uma entrada de shares do slskd: tira o '!'/'-' de exclusão e o apelido '[Apelido]'."""
+    return re.sub(r'^\[[^\]]*\]', '', str(entry).lstrip('!-'))
+
+
+def apelido(nome, usados):
+    """O slskd exige apelido único por pasta; pastas com o mesmo nome final (ex.: 'Prontas para Rekordbox') colidem."""
+    base = re.sub(r'[\[\]/\\]', ' ', nome).strip() or 'Playlist'
+    candidato, n = base, 2
+    while candidato.lower() in usados:
+        candidato, n = f'{base} {n}', n + 1
+    usados.add(candidato.lower())
+    return candidato
+
+
 def desejadas(roots):
-    """Pastas de entrega, sem repetir e sem aninhadas dentro de outra da lista."""
-    folders = sorted({str(p) for p in (pasta_de_entrega(r) for r in roots) if p is not None})
-    return [f for f in folders if not any(o != f and _dentro(f, o) for o in folders)]
+    """[(pasta de entrega, nome da playlist)], sem repetir e sem aninhadas dentro de outra da lista."""
+    entregas = {}
+    for root in sorted(Path(r) for r in roots):
+        pasta = pasta_de_entrega(root)
+        if pasta is not None:
+            entregas.setdefault(str(pasta), root.name)
+    pastas = sorted(entregas)
+    return [(f, entregas[f]) for f in pastas if not any(o != f and _dentro(f, o) for o in pastas)]
 
 
 def sincronizar(base, roots, config=slskd_conta.CONFIG):
     """Deixa o slskd.yml de acordo com o estado. True se o arquivo mudou (slskd precisa reiniciar)."""
     estado = carregar(base)
     atuais = slskd_conta.read_shares(config)
+    queridas = desejadas(roots)
+    nossas = set(estado['gerenciadas']) | {p for p, _ in queridas}
+    outros = [e for e in atuais if caminho_da_entrada(e) not in nossas]   # as do próprio usuário: intocadas
     if estado['ativo']:
-        novas = [d for d in desejadas(roots) if not any(_dentro(d, a) for a in atuais)]
-        for d in novas:
-            Path(d).mkdir(parents=True, exist_ok=True)
-        final = atuais + novas
-        gerenciadas = sorted(set(estado['gerenciadas']) | set(novas))
+        usados = {m.group(1).lower() for e in outros for m in [re.match(r'^\[([^\]]*)\]', e)] if m}
+        usados |= {Path(caminho_da_entrada(e)).name.lower() for e in outros}
+        novas = []
+        for pasta, nome in queridas:
+            if any(_dentro(pasta, caminho_da_entrada(e)) for e in outros):
+                continue   # já coberta por uma pasta do usuário
+            Path(pasta).mkdir(parents=True, exist_ok=True)
+            novas.append((pasta, f'[{apelido(nome, usados)}]{pasta}'))
+        final = outros + [entrada for _, entrada in novas]
+        gerenciadas = sorted(p for p, _ in novas)
     else:
-        final = [a for a in atuais if a not in estado['gerenciadas']]
-        gerenciadas = []
+        final, gerenciadas = outros, []
     mudou = slskd_conta.write_shares(final, config) if final != atuais else False
     if gerenciadas != estado['gerenciadas']:
         salvar(base, {'ativo': estado['ativo'], 'gerenciadas': gerenciadas})

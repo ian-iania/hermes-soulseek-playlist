@@ -47,6 +47,10 @@ class SharesYamlTests(unittest.TestCase):
         self.assertEqual(slskd_conta.read_shares(self.cfg), [])
 
 
+def caminhos(cfg):
+    return [compartilhamento.caminho_da_entrada(e) for e in slskd_conta.read_shares(cfg)]
+
+
 class SincronizarTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -65,7 +69,7 @@ class SincronizarTests(unittest.TestCase):
 
     def test_shares_each_delivery_folder_only(self):
         self.assertTrue(compartilhamento.sincronizar(self.base, self.roots, self.cfg))
-        shares = slskd_conta.read_shares(self.cfg)
+        shares = caminhos(self.cfg)
         self.assertIn(str(self.dest / 'Nova'), shares)
         self.assertIn(str(self.antiga / 'Prontas para Rekordbox'), shares)
         self.assertIn('/Users/x/Music/Soulseek-Playlist/Compartilhadas', shares)   # a do usuário continua
@@ -76,13 +80,13 @@ class SincronizarTests(unittest.TestCase):
     def test_folder_inside_existing_share_is_not_added_again(self):
         self.cfg.write_text(YML.replace('/Users/x/Music/Soulseek-Playlist/Compartilhadas', str(self.dest)), encoding='utf-8')
         compartilhamento.sincronizar(self.base, [self.nova], self.cfg)
-        self.assertEqual(slskd_conta.read_shares(self.cfg), [str(self.dest)])
+        self.assertEqual(caminhos(self.cfg), [str(self.dest)])
 
     def test_turning_off_removes_only_what_the_app_added(self):
         compartilhamento.sincronizar(self.base, self.roots, self.cfg)
         compartilhamento.definir(self.base, False)
         self.assertTrue(compartilhamento.sincronizar(self.base, self.roots, self.cfg))
-        self.assertEqual(slskd_conta.read_shares(self.cfg), ['/Users/x/Music/Soulseek-Playlist/Compartilhadas'])
+        self.assertEqual(caminhos(self.cfg), ['/Users/x/Music/Soulseek-Playlist/Compartilhadas'])
         self.assertFalse(compartilhamento.carregar(self.base)['ativo'])
         self.assertFalse(compartilhamento.sincronizar(self.base, self.roots, self.cfg))   # desligado: não readiciona
         compartilhamento.definir(self.base, True)
@@ -92,7 +96,23 @@ class SincronizarTests(unittest.TestCase):
         outra = self.base / 'Outra'
         outra.mkdir()
         (outra / 'criterios_busca.json').write_text(json.dumps({'output_dir': str(self.dest / 'Nova' / 'sub')}), encoding='utf-8')
-        self.assertEqual(compartilhamento.desejadas([self.nova, outra]), [str(self.dest / 'Nova')])
+        self.assertEqual(compartilhamento.desejadas([self.nova, outra]), [(str(self.dest / 'Nova'), 'Nova')])
+
+    def test_same_folder_name_gets_unique_aliases_and_old_entries_are_migrated(self):
+        for nome in ('P1', 'P2'):
+            r = self.base / nome
+            r.mkdir()
+            (r / 'criterios_busca.json').write_text('{}', encoding='utf-8')   # ambas: .../Prontas para Rekordbox
+        roots = [self.base / 'P1', self.base / 'P2']
+        # estado deixado pela versão 1.2.0: caminhos sem apelido, marcados como do app
+        slskd_conta.write_shares(['/Users/x/Music/Soulseek-Playlist/Compartilhadas'] + [str(r / 'Prontas para Rekordbox') for r in roots], self.cfg)
+        compartilhamento.salvar(self.base, {'ativo': True, 'gerenciadas': [str(r / 'Prontas para Rekordbox') for r in roots]})
+        self.assertTrue(compartilhamento.sincronizar(self.base, roots, self.cfg))
+        entradas = slskd_conta.read_shares(self.cfg)
+        apelidos = [e[1:e.index(']')] for e in entradas if e.startswith('[')]
+        self.assertEqual(sorted(apelidos), ['P1', 'P2'])
+        self.assertEqual(len(set(apelidos)), 2)
+        self.assertFalse(compartilhamento.sincronizar(self.base, roots, self.cfg))
 
 
 if __name__ == '__main__':
