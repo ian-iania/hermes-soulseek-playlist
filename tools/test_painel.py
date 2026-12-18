@@ -304,6 +304,22 @@ class WorkerTests(WorkerFixture, unittest.TestCase):
             self.assertEqual(len(painel.slskd_conta.read_shares(cfg)), 1)
             self.cycle_at(worker, 1100)
             self.assertEqual(conta.restarts, 1)   # nada novo: não reinicia de novo
+            self.assertEqual(len(painel.slskd_conta.read_shares(cfg)), 1)
+
+    def test_shares_are_turned_off_if_slskd_does_not_come_back(self):
+        with tempfile.TemporaryDirectory() as temp:
+            make_playlist(temp, 'A', ['pending'], authorized=True)
+            cfg = Path(temp) / 'slskd.yml'
+            cfg.write_text('shares:\n  directories: []\nweb:\n  port: 1\n', encoding='utf-8')
+            worker, runs = self.worker(temp, logged=True)
+            worker.shares_config = cfg
+            self.cycle_at(worker, 1000)
+            self.api.fail = True
+            worker.api_factory = mock.Mock(side_effect=OSError)
+            worker._api = None
+            self.cycle_at(worker, 1100)   # 100 s depois: slskd fora do ar
+            self.assertFalse(painel.compartilhamento.carregar(Path(temp))['ativo'])
+            self.assertEqual(painel.slskd_conta.read_shares(cfg), [])
 
     def test_liberar_stops_slskd_and_blocks_automatic_reconnection(self):
         with tempfile.TemporaryDirectory() as temp:

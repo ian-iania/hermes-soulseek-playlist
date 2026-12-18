@@ -100,6 +100,7 @@ class Worker(threading.Thread):
         self.liberado = False   # o usuário soltou a conta Soulseek de propósito (slskd desligado)
         self.shares_config = shares_config   # slskd.yml onde gravar as pastas compartilhadas (None: não mexe)
         self.compartilhar_pendente = False
+        self.compartilhar_conferir_em = None   # depois de reiniciar, confere se o slskd subiu
 
     def api(self):
         if self._api is None:
@@ -151,6 +152,12 @@ class Worker(threading.Thread):
         """Põe a pasta de entrega de cada playlist em shares do slskd e reinicia o slskd uma vez, se mudou."""
         if self.shares_config is None:
             return
+        if self.compartilhar_conferir_em is not None and now() >= self.compartilhar_conferir_em:
+            self.compartilhar_conferir_em = None
+            if not self.slskd.get('online') and not self.liberado:
+                # o slskd não subiu com as pastas novas (configuração recusada): desliga o compartilhamento do app
+                compartilhamento.definir(self.base, False)
+                log('compartilhamento: slskd não subiu com as pastas novas; compartilhamento do app desligado')
         try:
             if compartilhamento.sincronizar(self.base, playlists(self.base), config=self.shares_config):
                 self.compartilhar_pendente = True
@@ -166,6 +173,7 @@ class Worker(threading.Thread):
             self.conta.restart()
             self._api = None
             self.compartilhar_pendente = False
+            self.compartilhar_conferir_em = now() + 90
             self.slskd['verificado_em'] = None
             log('compartilhamento: slskd reiniciado para compartilhar as pastas')
         except Exception as exc:
