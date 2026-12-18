@@ -114,6 +114,7 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
   <span class="spacer"></span>
   <a class="ajuda-link" href="https://github.com/ian-iania/hermes-soulseek-playlist/blob/main/docs/PROBLEMAS.md" target="_blank" rel="noopener noreferrer">Problemas?</a>
   <button id="catalogos" title="Nomes oficiais no Deezer, MusicBrainz e Discogs">Catálogos</button>
+  <button id="compartilhar" title="Pastas que o app compartilha na rede Soulseek">Compartilhamento</button>
   <button id="conta">Conta Soulseek</button>
   <button class="help" id="ajuda-abrir" title="Instruções, passo a passo e explicação de cada parte do app">? Como usar</button>
   <button class="primary" id="nova">+ Nova playlist</button>
@@ -136,7 +137,7 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
       <input id="destino" placeholder="/Users/voce/Music/DJ" autocomplete="off" required>
       <button type="button" id="escolher">Escolher…</button>
     </div>
-    <div class="ajuda">Uma subpasta com o nome da playlist é criada dentro da pasta escolhida.</div>
+    <div class="ajuda">Uma subpasta com o nome da playlist é criada dentro da pasta escolhida. Essa subpasta passa a ser compartilhada na rede Soulseek (dá para desligar em "Compartilhamento").</div>
     <div id="msg-nova"></div>
     <div class="acoes" style="justify-content:flex-end">
       <button type="button" id="cancelar">Cancelar</button>
@@ -242,6 +243,22 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
         <button type="button" id="catalogos-cancelar">Fechar</button>
         <button type="submit" class="primary" id="catalogos-salvar">Salvar e conferir</button>
       </span>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-compartilhar">
+  <form method="dialog" id="form-compartilhar">
+    <h3 style="margin:0 0 6px">Compartilhamento na rede Soulseek</h3>
+    <div class="ajuda">O Soulseek funciona na base da troca: quem não compartilha nada costuma ser ignorado ou bloqueado por outros usuários, e isso piora as buscas e os downloads. Por isso o app compartilha a pasta de faixas prontas de cada playlist (só elas — nunca a pasta do app, Downloads ou Incompletos).</div>
+    <label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="comp-ativo" style="width:auto"> <span>Compartilhar as faixas prontas das minhas playlists (recomendado)</span></label>
+    <div class="ajuda">Pastas compartilhadas agora:</div>
+    <ul id="comp-lista" style="margin:6px 0 10px;padding-left:18px;word-break:break-all"></ul>
+    <div class="aviso">Outras pessoas da rede poderão baixar essas faixas de você. Compartilhe apenas o que você tem direito de distribuir; isso é responsabilidade de quem usa o app. Ao mudar, o slskd reinicia uma vez (a conexão cai por alguns segundos).</div>
+    <div id="msg-comp"></div>
+    <div class="acoes" style="justify-content:flex-end">
+      <button type="button" id="comp-fechar">Fechar</button>
+      <button type="submit" class="primary" id="comp-salvar">Salvar</button>
     </div>
   </form>
 </dialog>
@@ -827,6 +844,24 @@ async function reconectar(ev) {
   try { await api('/api/reconectar', {}); setTimeout(atualizar, 8000); }
   catch (e) { if (botao) { botao.disabled = false; botao.textContent = 'Reconectar'; botao.title = e.message; } }
 }
+
+const dlgComp = document.getElementById('dlg-compartilhar'), msgComp = document.getElementById('msg-comp');
+function abrirCompartilhar() {
+  const c = (estado && estado.compartilhamento) || { ativo: true, pastas: [] };
+  msgComp.replaceChildren();
+  document.getElementById('comp-ativo').checked = c.ativo;
+  document.getElementById('comp-lista').replaceChildren(...(c.pastas.length ? c.pastas.map(p => el('li', {}, p)) : [el('li', {}, 'nenhuma ainda')]));
+  document.getElementById('comp-salvar').disabled = false;
+  dlgComp.showModal();
+}
+document.getElementById('compartilhar').onclick = abrirCompartilhar;
+document.getElementById('comp-fechar').onclick = () => dlgComp.close();
+document.getElementById('form-compartilhar').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const botao = document.getElementById('comp-salvar'); botao.disabled = true;
+  try { await api('/api/compartilhamento', { ativo: document.getElementById('comp-ativo').checked }); dlgComp.close(); await atualizar(); }
+  catch (e) { msgComp.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); botao.disabled = false; }
+});
 
 const dlgLib = document.getElementById('dlg-liberar'), msgLib = document.getElementById('msg-liberar');
 function abrirLiberar() { msgLib.replaceChildren(); document.getElementById('lib-confirmar').disabled = false; dlgLib.showModal(); }
