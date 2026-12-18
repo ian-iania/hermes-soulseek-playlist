@@ -1,6 +1,8 @@
 # Histórico de versões
 
-## Próxima versão
+## 1.2.0
+
+- **Compartilhamento automático**: o app agora compartilha no Soulseek a pasta de faixas prontas de cada playlist (existentes e novas), gravando em `shares.directories` do slskd.yml e reiniciando o slskd uma vez quando a lista muda. Só as pastas de entrega são compartilhadas — nunca a pasta do app, Downloads ou Incompletos; pastas que você já compartilhava ficam como estão. Quem não compartilha nada costuma ser ignorado na rede, o que piora buscas e downloads. Botão **Compartilhamento** no topo liga/desliga (desligar remove só o que o app adicionou).
 
 - **Nova playlist**: o campo "Salvar as faixas prontas em" agora já vem preenchido (a mesma pasta-mãe das playlists existentes, ou `~/Music/Garimpo Digital`), então a importação nunca fica travada em "Informe o link e a pasta".
 - O botão **Escolher…** mostra que está abrindo o seletor de pastas e o diálogo do macOS abre na frente do navegador (antes podia ficar escondido atrás, parecendo que o botão não fazia nada).

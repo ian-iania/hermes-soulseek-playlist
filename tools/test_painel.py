@@ -201,6 +201,14 @@ class ServerTests(ServerFixture, unittest.TestCase):
         self.assertIn('System Events', joined)
         self.assertIn('choose folder', joined)
 
+    def test_compartilhamento_toggle_and_state(self):
+        status, result = self.call('GET', '/api/estado')
+        self.assertEqual(result['compartilhamento'], {'ativo': True, 'pastas': []})
+        self.assertEqual(self.call('POST', '/api/compartilhamento', {'ativo': 'sim'})[0], 400)
+        status, result = self.call('POST', '/api/compartilhamento', {'ativo': False})
+        self.assertEqual(status, 200)
+        self.assertFalse(self.call('GET', '/api/estado')[1]['compartilhamento']['ativo'])
+
     def test_import_folder_picker_and_open(self):
         status, result = self.call('POST', '/api/escolher-pasta', {})
         self.assertEqual(result, {'caminho': '/Users/x/DJ', 'cancelado': False})
@@ -282,6 +290,20 @@ class WorkerTests(WorkerFixture, unittest.TestCase):
             self.api.logged = True
             self.cycle_at(worker, 1060)
             self.assertEqual(runs, ['A'])
+
+    def test_shares_delivery_folders_and_restarts_slskd_once(self):
+        with tempfile.TemporaryDirectory() as temp:
+            make_playlist(temp, 'A', ['pending'], authorized=True)
+            cfg = Path(temp) / 'slskd.yml'
+            cfg.write_text('shares:\n  directories: []\nweb:\n  port: 1\n', encoding='utf-8')
+            conta = FakeConta()
+            worker, runs = self.worker(temp, logged=True, conta=conta)
+            worker.shares_config = cfg
+            self.cycle_at(worker, 1000)
+            self.assertEqual(conta.restarts, 1)
+            self.assertEqual(len(painel.slskd_conta.read_shares(cfg)), 1)
+            self.cycle_at(worker, 1100)
+            self.assertEqual(conta.restarts, 1)   # nada novo: não reinicia de novo
 
     def test_liberar_stops_slskd_and_blocks_automatic_reconnection(self):
         with tempfile.TemporaryDirectory() as temp:
