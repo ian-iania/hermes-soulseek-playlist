@@ -324,6 +324,7 @@ function detectarFonte(link) {
 }
 const hora = ts => ts ? new Date(ts * 1000).toLocaleString('pt-BR', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 
+let destinoPadrao = '';
 async function api(path, body) {
   const opts = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Painel': '1' }, body: JSON.stringify(body) };
   const res = await fetch(path, opts);
@@ -568,6 +569,7 @@ let ultimaChave = '';
 async function atualizar() {
   try {
     estado = await api('/api/estado');
+    if (estado.destino_padrao) destinoPadrao = estado.destino_padrao;
     if (!selecionada && estado.playlists.length) selecionada = estado.playlists[0].pasta;
     detalhe = selecionada ? await api('/api/playlist?pasta=' + encodeURIComponent(selecionada)).catch(() => null) : null;
     // Só redesenha quando algo mudou: redesenhar a cada 4 s engolia cliques no meio do redesenho.
@@ -585,13 +587,23 @@ async function atualizar() {
 }
 
 const dlg = document.getElementById('dlg'), msg = document.getElementById('msg-nova');
-document.getElementById('nova').onclick = () => { msg.replaceChildren(); dlg.showModal(); document.getElementById('link').focus(); };
+document.getElementById('nova').onclick = () => {
+  msg.replaceChildren();
+  const campo = document.getElementById('destino');
+  if (!campo.value.trim() && destinoPadrao) campo.value = destinoPadrao;   // nunca abre com a pasta em branco
+  dlg.showModal(); document.getElementById('link').focus();
+};
 document.getElementById('cancelar').onclick = () => dlg.close();
 document.getElementById('escolher').onclick = async () => {
+  const botao = document.getElementById('escolher');
+  botao.disabled = true;
+  msg.replaceChildren(el('div', { class: 'ajuda' }, 'Abrindo o seletor de pastas do macOS… se não aparecer, procure a janela atrás do navegador (ou digite o caminho).'));
   try {
     const r = await api('/api/escolher-pasta', { inicial: document.getElementById('destino').value || null });
     if (r.caminho) document.getElementById('destino').value = r.caminho;
+    msg.replaceChildren();
   } catch (e) { msg.replaceChildren(el('div', { class: 'aviso erro' }, e.message + ' Digite o caminho da pasta.')); }
+  finally { botao.disabled = false; }
 };
 document.getElementById('importar').onclick = async () => {
   const link = document.getElementById('link').value.trim(), destino = document.getElementById('destino').value.trim();

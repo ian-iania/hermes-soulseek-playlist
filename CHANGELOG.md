@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## Próxima versão
+
+- **Nova playlist**: o campo "Salvar as faixas prontas em" agora já vem preenchido (a mesma pasta-mãe das playlists existentes, ou `~/Music/Garimpo Digital`), então a importação nunca fica travada em "Informe o link e a pasta".
+- O botão **Escolher…** mostra que está abrindo o seletor de pastas e o diálogo do macOS abre na frente do navegador (antes podia ficar escondido atrás, parecendo que o botão não fazia nada).
+
 ## 1.1.0
 
 - **Liberar Soulseek**: botão no topo do painel para usar a mesma conta em outro programa (SoulseekQt, Nicotine+). Desliga o slskd, pausa a reconexão automática e mostra "Soulseek liberado"; **Reconectar o app** volta a conectar. Recusa durante uma rodada de downloads.

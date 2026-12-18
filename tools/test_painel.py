@@ -180,6 +180,27 @@ class ServerTests(ServerFixture, unittest.TestCase):
         self.assertIn('uma conexão por conta', page)
         self.assertIn('docs/PROBLEMAS.md', page)
 
+    def test_destino_padrao_sugerido(self):
+        import json as _json
+        from pathlib import Path as _P
+        home_default = str(_P.home() / 'Music' / 'Garimpo Digital')
+        self.assertEqual(self.call('GET', '/api/estado')[1]['destino_padrao'], home_default)
+        criteria = self.base / 'Minha' / 'criterios_busca.json'
+        criteria.write_text(_json.dumps({'output_dir': '/Users/x/DJ/Minha'}), encoding='utf-8')
+        self.assertEqual(self.call('GET', '/api/estado')[1]['destino_padrao'], '/Users/x/DJ')
+        criteria.write_text(_json.dumps({'output_dir': '/Users/x/Minha/Prontas para Rekordbox'}), encoding='utf-8')
+        self.assertEqual(self.call('GET', '/api/estado')[1]['destino_padrao'], home_default)   # padrão antigo: não serve de base
+
+    def test_choose_folder_runs_in_front(self):
+        calls = []
+        def fake(cmd, **kw):
+            calls.append(cmd)
+            return type('R', (), {'returncode': 0, 'stdout': '/Users/x/DJ/\n', 'stderr': ''})()
+        self.assertEqual(painel.choose_folder(None, run=fake), '/Users/x/DJ')
+        joined = ' '.join(calls[0])
+        self.assertIn('System Events', joined)
+        self.assertIn('choose folder', joined)
+
     def test_import_folder_picker_and_open(self):
         status, result = self.call('POST', '/api/escolher-pasta', {})
         self.assertEqual(result, {'caminho': '/Users/x/DJ', 'cancelado': False})

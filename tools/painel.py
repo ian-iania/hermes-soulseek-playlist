@@ -223,14 +223,16 @@ class Worker(threading.Thread):
 
 def choose_folder(initial=None, run=subprocess.run):
     """Seletor de pasta nativo do macOS (tem o botão Nova Pasta). None se cancelado."""
-    script = ['-e', 'activate']
     prompt = 'Escolha onde salvar as faixas prontas'
+    # Dentro do System Events o diálogo abre na frente do navegador (sem isso ele pode ficar escondido atrás).
+    script = ['-e', 'tell application "System Events"', '-e', 'activate']
     if initial and Path(initial).is_dir():
         quoted = '"' + str(initial).replace('\\', '\\\\').replace('"', '\\"') + '"'
         script += ['-e', f'POSIX path of (choose folder with prompt "{prompt}" '
                          f'default location (POSIX file {quoted}))']
     else:
         script += ['-e', f'POSIX path of (choose folder with prompt "{prompt}")']
+    script += ['-e', 'end tell']
     try:
         result = run(['osascript'] + script, capture_output=True, text=True, timeout=900)
     except OSError:
@@ -276,10 +278,24 @@ class Painel:
                 icones.setdefault(name.rsplit('.', 1)[0], name)
         config = nomes_alternativos.load_config(self.catalogos_path)
         catalogos = {'discogs': bool(config['discogs_token']), 'discogs_usuario': config.get('discogs_usuario')}
-        return {'base': str(self.base), 'slskd': slskd, 'playlists': summaries, 'agora': now(), 'icones_fonte': icones,
+        return {'base': str(self.base), 'destino_padrao': self.destino_padrao(), 'slskd': slskd, 'playlists': summaries, 'agora': now(), 'icones_fonte': icones,
                 'catalogos': catalogos,
                 'worker': {'atual': current, 'ultimo_ciclo': self.worker.last_cycle if self.worker else None,
                            'ultimo_erro': self.worker.last_error if self.worker else None}}
+
+    def destino_padrao(self):
+        """Pasta sugerida para novas playlists: a mesma pasta-mãe das que já existem (a mais recente);
+        sem nenhuma no padrão novo, ~/Music/Garimpo Digital."""
+        found = []
+        for root in playlists(self.base):
+            try:
+                criteria = json.loads((root / 'criterios_busca.json').read_text(encoding='utf-8'))
+                output = Path(str(criteria.get('output_dir') or ''))
+                if output.is_absolute() and output.name == root.name:   # padrão novo: <destino>/<nome da playlist>
+                    found.append((root.stat().st_mtime, str(output.parent)))
+            except (OSError, ValueError):
+                continue
+        return max(found)[1] if found else str(Path.home() / 'Music' / 'Garimpo Digital')
 
     def playlist(self, pasta):
         current = self.worker.current if self.worker else None
