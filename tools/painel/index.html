@@ -289,6 +289,7 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
     <input id="conta-usuario" autocomplete="off" maxlength="30">
     <label for="conta-senha">Senha</label>
     <input id="conta-senha" type="password" autocomplete="new-password">
+    <div class="ajuda" id="conta-senha-dica"></div>
     <div id="msg-conta"></div>
     <div class="acoes" style="justify-content:flex-end">
       <button type="button" id="conta-cancelar">Cancelar</button>
@@ -352,7 +353,7 @@ async function api(path, body) {
 
 function desenharTopo() {
   const s = estado.slskd, pill = document.getElementById('slskd');
-  const [cor, texto] = s.liberado ? ['var(--muted, #8a8a8a)', 'Soulseek liberado para outro programa'] : !s.online ? ['var(--critical)', 'slskd fora do ar: abra o slskd'] :
+  const [cor, texto] = s.senha_recusada ? ['var(--critical)', `O Soulseek recusou a senha de "${s.usuario}"`] : s.liberado ? ['var(--muted, #8a8a8a)', 'Soulseek liberado para outro programa'] : !s.online ? ['var(--critical)', 'slskd fora do ar: abra o slskd'] :
     !s.logado ? ['var(--warning)', !s.usuario ? 'Nenhuma conta Soulseek configurada' :
       (s.reconexao && s.reconexao.estado === 'tentando') ? `Reconectando "${s.usuario}" ao Soulseek…` :
       `Conta Soulseek "${s.usuario}" desconectada`] :
@@ -360,8 +361,9 @@ function desenharTopo() {
   pill.replaceChildren(dot(cor), el('span', {}, texto));
   if (s.liberado) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: reconectar }, 'Reconectar o app'));
   if (s.online && s.logado && estado.worker) pill.append(el('button', { class: 'small', style: 'margin-left:6px', title: 'Solta a conta Soulseek para você usar em outro programa', onclick: abrirLiberar }, 'Liberar'));
-  if (s.online && !s.logado && s.usuario) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: reconectar }, 'Reconectar'));
-  if (s.online && !s.logado) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: abrirConta }, 'Configurar conta'));
+  if (s.senha_recusada) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: abrirConta }, 'Corrigir senha'));
+  else if (s.online && !s.logado && s.usuario) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: reconectar }, 'Reconectar'));
+  if (s.online && !s.logado && !s.senha_recusada) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: abrirConta }, 'Configurar conta'));
   const w = document.getElementById('worker');
   w.hidden = !estado.worker.atual && !estado.worker.ultimo_erro;
   w.replaceChildren(estado.worker.atual ? 'Trabalhando em: ' + estado.worker.atual : 'Aviso: ' + (estado.worker.ultimo_erro || ''));
@@ -877,19 +879,25 @@ function abrirConta() {
   msgConta.replaceChildren();
   document.getElementById('conta-usuario').value = (estado && estado.slskd.usuario) || '';
   document.getElementById('conta-senha').value = '';
+  const salva = estado && estado.slskd.usuario && !estado.slskd.senha_recusada;
+  document.getElementById('conta-senha-dica').textContent = salva
+    ? 'A senha desta conta já está salva (com cópia no Keychain do Mac). Deixe em branco para manter; só digite se for trocar.'
+    : 'Digite a senha da conta. Ela fica salva neste Mac (slskd.yml e Keychain) e o app não volta a pedir.';
   dlgConta.showModal();
 }
 document.getElementById('conta').onclick = abrirConta;
 document.getElementById('conta-cancelar').onclick = () => dlgConta.close();
 document.getElementById('conta-salvar').onclick = async () => {
   const usuario = document.getElementById('conta-usuario').value.trim(), senha = document.getElementById('conta-senha').value;
-  if (!usuario || !senha) { msgConta.replaceChildren(el('div', { class: 'aviso erro' }, 'Informe o nome e a senha.')); return; }
+  const mantem = estado && estado.slskd.usuario === usuario && !estado.slskd.senha_recusada;
+  if (!usuario || (!senha && !mantem)) { msgConta.replaceChildren(el('div', { class: 'aviso erro' }, 'Informe o nome e a senha.')); return; }
   const botao = document.getElementById('conta-salvar');
   botao.disabled = true;
+  msgConta.replaceChildren(el('div', { class: 'ajuda' }, 'Conectando e conferindo a senha no Soulseek… (até 30 segundos)'));
   try {
     await api('/api/conta-soulseek', { usuario, senha });
     document.getElementById('conta-senha').value = '';
-    msgConta.replaceChildren(el('div', { class: 'aviso' }, 'Conta gravada. O slskd está reiniciando: em até um minuto o topo deve mostrar "Soulseek conectado".'));
+    msgConta.replaceChildren(el('div', { class: 'aviso' }, 'Conta conectada e senha guardada. Não precisa digitar de novo.'));
     setTimeout(() => { dlgConta.close(); atualizar(); }, 2500);
   } catch (e) { msgConta.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); }
   finally { botao.disabled = false; }

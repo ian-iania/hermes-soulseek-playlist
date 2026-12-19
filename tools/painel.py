@@ -100,6 +100,8 @@ class Worker(threading.Thread):
         self.liberado = False   # o usuário soltou a conta Soulseek de propósito (slskd desligado)
         self.shares_config = shares_config   # slskd.yml onde gravar as pastas compartilhadas (None: não mexe)
         self.compartilhar_pendente = False
+        self.senha_recusada = False      # o Soulseek rejeitou a senha salva: não adianta tentar de novo
+        self.senha_restaurada = False    # já tentou a cópia do Keychain nesta rodada
         self.compartilhar_conferir_em = None   # depois de reiniciar, confere se o slskd subiu
 
     def api(self):
@@ -215,8 +217,13 @@ class Worker(threading.Thread):
         if self.liberado or not slskd['online']:
             return  # liberado de propósito, ou slskd fora do ar: quem o liga é o app Garimpo Digital
         self.reconexao.observar(slskd['logado'], now())
-        if slskd['logado'] or not self.conta.current_username():
+        if slskd['logado']:
+            self.senha_recusada = self.senha_restaurada = False
             return
+        if not self.conta.current_username():
+            return
+        if self.verificar_senha():
+            return   # senha recusada: o painel pede a senha certa; reconectar com ela só repetiria o erro
         if not any(is_active(root) and painel_estado.has_work(root) for root in playlists(self.base)):
             return
         acao = self.reconexao.acao(now())
@@ -229,6 +236,31 @@ class Worker(threading.Thread):
         except Exception as exc:  # a próxima tentativa vem no tempo do plano
             log(f'reconexão automática falhou: {type(exc).__name__}')
         self.slskd['verificado_em'] = None  # confere o resultado no próximo ciclo
+
+    def verificar_senha(self):
+        """True se o Soulseek recusou a senha salva. Antes de desistir, tenta uma vez a cópia do Keychain."""
+        if self.shares_config is None:
+            return False
+        if slskd_conta.login_result(self.shares_config)[0] != 'recusada':
+            self.senha_recusada = False
+            return False
+        if not self.senha_restaurada:
+            self.senha_restaurada = True
+            try:
+                backup = slskd_conta.restore_from_keychain(self.shares_config)
+                if backup:
+                    slskd_conta.write_account(backup[0], backup[1], self.shares_config)
+                    self.conta.restart()
+                    self._api = None
+                    self.slskd['verificado_em'] = None
+                    log('Soulseek recusou a senha salva: voltei à cópia do Keychain e reconectei')
+                    return True
+            except Exception as exc:
+                log(f'cópia do Keychain não aplicada: {type(exc).__name__}')
+        if not self.senha_recusada:
+            log('Soulseek recusou a senha salva: parei de reconectar até a senha ser corrigida no painel')
+        self.senha_recusada = True
+        return True
 
     def run_runner(self, root):
         operations = root / 'operations'
@@ -309,6 +341,7 @@ class Painel:
         slskd['usuario'] = self.conta.current_username()
         slskd['reconexao'] = self.worker.reconexao.resumo(now()) if self.worker else None
         slskd['liberado'] = bool(self.worker and self.worker.liberado)
+        slskd['senha_recusada'] = bool(self.worker and self.worker.senha_recusada)
         icones = {}
         for name in sorted(FONTE_ARQUIVOS):
             if (FONTES / name).is_file():
@@ -348,6 +381,7 @@ class Painel:
     def _slskd_mudou(self):
         if self.worker:
             self.worker.liberado = False
+            self.worker.senha_recusada = self.worker.senha_restaurada = False
             self.worker.reconexao.reset(now())  # o usuário agiu: recomeça o plano e desfaz a pausa
             self.worker._api = None
             self.worker.slskd['verificado_em'] = None  # reconsulta já no próximo pedido
