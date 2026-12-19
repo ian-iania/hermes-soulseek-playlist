@@ -321,6 +321,42 @@ class WorkerTests(WorkerFixture, unittest.TestCase):
             self.assertFalse(painel.compartilhamento.carregar(Path(temp))['ativo'])
             self.assertEqual(painel.slskd_conta.read_shares(cfg), [])
 
+    def test_rejected_password_stops_automatic_reconnection(self):
+        with tempfile.TemporaryDirectory() as temp:
+            make_playlist(temp, 'A', ['pending'], authorized=True)
+            cfg = Path(temp) / 'slskd.yml'
+            cfg.write_text('soulseek:\n  username: "u"\n  password: "p"\n', encoding='utf-8')
+            (Path(temp) / 'logs').mkdir()
+            (Path(temp) / 'logs' / 'slskd-20261219.log').write_text(
+                '[2026-12-19T14:54:53.813 ERR] Failed to reconnect: The server rejected login attempt: INVALIDPASS\n')
+            conta = FakeConta()
+            worker, runs = self.worker(temp, logged=False, conta=conta)
+            worker.shares_config = cfg
+            with mock.patch.object(painel.slskd_conta, 'restore_from_keychain', return_value=None):
+                self.cycle_at(worker, 1000)
+                self.cycle_at(worker, 1100)
+                self.cycle_at(worker, 5000)
+            self.assertLessEqual(conta.restarts, 1)   # no máximo o reinício do compartilhamento; nada de reconexão
+            self.assertTrue(worker.senha_recusada)
+            self.assertTrue(painel.Painel(Path(temp), worker, conta=conta).estado()['slskd']['senha_recusada'])
+            self.assertEqual(runs, [])
+
+    def test_rejected_password_is_restored_once_from_keychain(self):
+        with tempfile.TemporaryDirectory() as temp:
+            make_playlist(temp, 'A', ['pending'], authorized=True)
+            cfg = Path(temp) / 'slskd.yml'
+            cfg.write_text('soulseek:\n  username: "u"\n  password: "errada"\n', encoding='utf-8')
+            (Path(temp) / 'logs').mkdir()
+            (Path(temp) / 'logs' / 'slskd-20261219.log').write_text('[2026-12-19T14:54:53.813 ERR] INVALIDPASS\n')
+            conta = FakeConta()
+            worker, runs = self.worker(temp, logged=False, conta=conta)
+            worker.shares_config = cfg
+            with mock.patch.object(painel.slskd_conta, 'restore_from_keychain', return_value=('u', 'certa')):
+                self.cycle_at(worker, 1000)
+            self.assertEqual(painel.slskd_conta.current_password(cfg), 'certa')
+            self.assertGreaterEqual(conta.restarts, 1)   # o reinício da senha (mais o do compartilhamento, que usa o mesmo yml)
+            self.assertFalse(worker.senha_recusada)
+
     def test_liberar_stops_slskd_and_blocks_automatic_reconnection(self):
         with tempfile.TemporaryDirectory() as temp:
             make_playlist(temp, 'A', ['pending'], authorized=True)

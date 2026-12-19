@@ -81,5 +81,79 @@ class ContaTests(unittest.TestCase):
         self.assertEqual(calls, [['pkill', '-f', str(binary)]])
 
 
+class MudancaDeContaTests(unittest.TestCase):
+    """change(): confere o login, volta atrás se a senha for recusada e guarda a cópia no Keychain."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.config = Path(self.temp.name) / 'slskd.yml'
+        self.config.write_text(CONFIG)
+        (self.config.parent / 'logs').mkdir()
+        self.log = self.config.parent / 'logs' / 'slskd-20261219.log'
+        self.log.write_text('')
+        self.binary = Path(self.temp.name) / 'slskd'
+        self.binary.write_text('')
+        self.keychain = {}
+        sc.write_account('antigo', 'senhaboa', self.config)
+
+    def _run(self, cmd, **kwargs):
+        if cmd[0] == 'security' and cmd[1] == 'add-generic-password':
+            self.keychain[cmd[cmd.index('-a') + 1]] = cmd[cmd.index('-w') + 1]
+        if cmd[0] == 'security' and cmd[1] == 'find-generic-password':
+            user = cmd[cmd.index('-a') + 1]
+            return type('R', (), {'returncode': 0 if user in self.keychain else 44,
+                                  'stdout': self.keychain.get(user, '') + '\n', 'stderr': ''})()
+        return type('R', (), {'returncode': 0, 'stdout': '', 'stderr': ''})()
+
+    def _change(self, user, password, accepts):
+        def popen(cmd, **kwargs):   # o slskd "sobe" e o Soulseek aceita ou recusa a senha gravada no slskd.yml
+            now = sc.time.strftime('%Y-%m-%dT%H:%M:%S')
+            password_now = sc.current_password(self.config)
+            ok = password_now in accepts
+            line = f'[{now}.000 INF] Logged in to the Soulseek server as {sc.current_username(self.config)}' if ok \
+                else f'[{now}.000 ERR] Failed to reconnect: The server rejected login attempt: INVALIDPASS'
+            with self.log.open('a') as out:
+                out.write(line + '\n')
+        return sc.change(user, password, self.config, binary=self.binary, run=self._run, popen=popen,
+                         sleep=lambda s: None, verify_timeout=0)
+
+    def test_accepted_password_is_saved_and_copied_to_keychain(self):
+        self.assertEqual(self._change('novo', 'senhaNova', accepts={'senhaNova'}), 'novo')
+        self.assertEqual(sc.current_username(self.config), 'novo')
+        self.assertEqual(self.keychain, {'novo': 'senhaNova'})
+
+    def test_rejected_password_rolls_back_to_the_previous_account(self):
+        with self.assertRaises(sc.ContaError) as caught:
+            self._change('antigo', 'errada', accepts={'senhaboa'})
+        self.assertIn('recusou', str(caught.exception))
+        self.assertEqual(sc.current_username(self.config), 'antigo')
+        self.assertEqual(sc.current_password(self.config), 'senhaboa')   # a senha que funcionava não é perdida
+        self.assertEqual(self.keychain, {})
+
+    def test_blank_password_with_same_user_keeps_the_saved_password(self):
+        self.assertEqual(self._change('antigo', '', accepts={'senhaboa'}), 'antigo')
+        self.assertEqual(sc.current_password(self.config), 'senhaboa')
+        self.assertEqual(self.keychain, {'antigo': 'senhaboa'})
+        with self.assertRaises(sc.ContaError):   # em branco com outro usuário continua sendo erro
+            self._change('outro', '', accepts=set())
+
+    def test_login_result_reads_the_latest_event_after_a_time(self):
+        self.log.write_text('[2026-12-19T10:00:00.000 INF] Logged in to the Soulseek server as a\n'
+                            '[2026-12-19T11:00:00.000 ERR] Failed to reconnect: INVALIDPASS\n')
+        self.assertEqual(sc.login_result(self.config), ('recusada', None))
+        self.assertEqual(sc.login_result(self.config, since='2026-12-19T12:00:00'), (None, None))
+        self.log.write_text('[2026-12-19T11:00:00.000 ERR] INVALIDPASS\n'
+                            '[2026-12-19T11:05:00.000 INF] Logged in to the Soulseek server as zed\n')
+        self.assertEqual(sc.login_result(self.config), ('ok', 'zed'))
+
+    def test_restore_from_keychain_only_when_it_differs(self):
+        self.assertIsNone(sc.restore_from_keychain(self.config, run=self._run))
+        self.keychain['antigo'] = 'outra'
+        self.assertEqual(sc.restore_from_keychain(self.config, run=self._run), ('antigo', 'outra'))
+        self.keychain['antigo'] = 'senhaboa'
+        self.assertIsNone(sc.restore_from_keychain(self.config, run=self._run))
+
+
 if __name__ == '__main__':
     unittest.main()

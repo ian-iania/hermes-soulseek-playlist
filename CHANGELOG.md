@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 1.2.2
+
+- **Senha do Soulseek guardada**: ao salvar a conta, o app confere o login no Soulseek. Se a senha for recusada, volta sozinho para a conta anterior em vez de sobrescrever uma senha que funcionava; se for aceita, guarda também uma cópia no Keychain do Mac.
+- O formulário "Conta Soulseek" avisa que a senha já está salva e aceita a senha em branco com o mesmo usuário ("manter a senha atual").
+- Se o Soulseek recusar a senha salva (`INVALIDPASS`), o app tenta uma vez a cópia do Keychain e, não havendo, **para de reconectar** (antes repetia a tentativa a cada ~15 minutos) e mostra "O Soulseek recusou a senha" com o botão **Corrigir senha**.
+
 ## 1.2.1
 
 - Corrige o compartilhamento da 1.2.0: o slskd recusava subir quando várias playlists tinham a pasta de entrega com o mesmo nome ("Prontas para Rekordbox") por colisão de apelido. Agora cada pasta compartilhada recebe um apelido único (o nome da playlist) e as entradas da 1.2.0 são migradas sozinhas.
