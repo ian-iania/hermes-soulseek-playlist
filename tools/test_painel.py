@@ -180,6 +180,35 @@ class ServerTests(ServerFixture, unittest.TestCase):
         self.assertIn('uma conexão por conta', page)
         self.assertIn('docs/PROBLEMAS.md', page)
 
+    def test_destino_padrao_sugerido(self):
+        import json as _json
+        from pathlib import Path as _P
+        home_default = str(_P.home() / 'Music' / 'Garimpo Digital')
+        self.assertEqual(self.call('GET', '/api/estado')[1]['destino_padrao'], home_default)
+        criteria = self.base / 'Minha' / 'criterios_busca.json'
+        criteria.write_text(_json.dumps({'output_dir': '/Users/x/DJ/Minha'}), encoding='utf-8')
+        self.assertEqual(self.call('GET', '/api/estado')[1]['destino_padrao'], '/Users/x/DJ')
+        criteria.write_text(_json.dumps({'output_dir': '/Users/x/Minha/Prontas para Rekordbox'}), encoding='utf-8')
+        self.assertEqual(self.call('GET', '/api/estado')[1]['destino_padrao'], home_default)   # padrão antigo: não serve de base
+
+    def test_choose_folder_runs_in_front(self):
+        calls = []
+        def fake(cmd, **kw):
+            calls.append(cmd)
+            return type('R', (), {'returncode': 0, 'stdout': '/Users/x/DJ/\n', 'stderr': ''})()
+        self.assertEqual(painel.choose_folder(None, run=fake), '/Users/x/DJ')
+        joined = ' '.join(calls[0])
+        self.assertIn('System Events', joined)
+        self.assertIn('choose folder', joined)
+
+    def test_compartilhamento_toggle_and_state(self):
+        status, result = self.call('GET', '/api/estado')
+        self.assertEqual(result['compartilhamento'], {'ativo': True, 'pastas': []})
+        self.assertEqual(self.call('POST', '/api/compartilhamento', {'ativo': 'sim'})[0], 400)
+        status, result = self.call('POST', '/api/compartilhamento', {'ativo': False})
+        self.assertEqual(status, 200)
+        self.assertFalse(self.call('GET', '/api/estado')[1]['compartilhamento']['ativo'])
+
     def test_import_folder_picker_and_open(self):
         status, result = self.call('POST', '/api/escolher-pasta', {})
         self.assertEqual(result, {'caminho': '/Users/x/DJ', 'cancelado': False})
@@ -261,6 +290,72 @@ class WorkerTests(WorkerFixture, unittest.TestCase):
             self.api.logged = True
             self.cycle_at(worker, 1060)
             self.assertEqual(runs, ['A'])
+
+    def test_shares_delivery_folders_and_restarts_slskd_once(self):
+        with tempfile.TemporaryDirectory() as temp:
+            make_playlist(temp, 'A', ['pending'], authorized=True)
+            cfg = Path(temp) / 'slskd.yml'
+            cfg.write_text('shares:\n  directories: []\nweb:\n  port: 1\n', encoding='utf-8')
+            conta = FakeConta()
+            worker, runs = self.worker(temp, logged=True, conta=conta)
+            worker.shares_config = cfg
+            self.cycle_at(worker, 1000)
+            self.assertEqual(conta.restarts, 1)
+            self.assertEqual(len(painel.slskd_conta.read_shares(cfg)), 1)
+            self.cycle_at(worker, 1100)
+            self.assertEqual(conta.restarts, 1)   # nada novo: não reinicia de novo
+            self.assertEqual(len(painel.slskd_conta.read_shares(cfg)), 1)
+
+    def test_shares_are_turned_off_if_slskd_does_not_come_back(self):
+        with tempfile.TemporaryDirectory() as temp:
+            make_playlist(temp, 'A', ['pending'], authorized=True)
+            cfg = Path(temp) / 'slskd.yml'
+            cfg.write_text('shares:\n  directories: []\nweb:\n  port: 1\n', encoding='utf-8')
+            worker, runs = self.worker(temp, logged=True)
+            worker.shares_config = cfg
+            self.cycle_at(worker, 1000)
+            self.api.fail = True
+            worker.api_factory = mock.Mock(side_effect=OSError)
+            worker._api = None
+            self.cycle_at(worker, 1100)   # 100 s depois: slskd fora do ar
+            self.assertFalse(painel.compartilhamento.carregar(Path(temp))['ativo'])
+            self.assertEqual(painel.slskd_conta.read_shares(cfg), [])
+
+    def test_rejected_password_stops_automatic_reconnection(self):
+        with tempfile.TemporaryDirectory() as temp:
+            make_playlist(temp, 'A', ['pending'], authorized=True)
+            cfg = Path(temp) / 'slskd.yml'
+            cfg.write_text('soulseek:\n  username: "u"\n  password: "p"\n', encoding='utf-8')
+            (Path(temp) / 'logs').mkdir()
+            (Path(temp) / 'logs' / 'slskd-20261219.log').write_text(
+                '[2026-12-19T14:54:53.813 ERR] Failed to reconnect: The server rejected login attempt: INVALIDPASS\n')
+            conta = FakeConta()
+            worker, runs = self.worker(temp, logged=False, conta=conta)
+            worker.shares_config = cfg
+            with mock.patch.object(painel.slskd_conta, 'restore_from_keychain', return_value=None):
+                self.cycle_at(worker, 1000)
+                self.cycle_at(worker, 1100)
+                self.cycle_at(worker, 5000)
+            self.assertLessEqual(conta.restarts, 1)   # no máximo o reinício do compartilhamento; nada de reconexão
+            self.assertTrue(worker.senha_recusada)
+            self.assertTrue(painel.Painel(Path(temp), worker, conta=conta).estado()['slskd']['senha_recusada'])
+            self.assertEqual(runs, [])
+
+    def test_rejected_password_is_restored_once_from_keychain(self):
+        with tempfile.TemporaryDirectory() as temp:
+            make_playlist(temp, 'A', ['pending'], authorized=True)
+            cfg = Path(temp) / 'slskd.yml'
+            cfg.write_text('soulseek:\n  username: "u"\n  password: "errada"\n', encoding='utf-8')
+            (Path(temp) / 'logs').mkdir()
+            (Path(temp) / 'logs' / 'slskd-20261219.log').write_text('[2026-12-19T14:54:53.813 ERR] INVALIDPASS\n')
+            conta = FakeConta()
+            worker, runs = self.worker(temp, logged=False, conta=conta)
+            worker.shares_config = cfg
+            with mock.patch.object(painel.slskd_conta, 'restore_from_keychain', return_value=('u', 'certa')):
+                self.cycle_at(worker, 1000)
+            self.assertEqual(painel.slskd_conta.current_password(cfg), 'certa')
+            self.assertGreaterEqual(conta.restarts, 1)   # o reinício da senha (mais o do compartilhamento, que usa o mesmo yml)
+            self.assertFalse(worker.senha_recusada)
 
     def test_liberar_stops_slskd_and_blocks_automatic_reconnection(self):
         with tempfile.TemporaryDirectory() as temp:

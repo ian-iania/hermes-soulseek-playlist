@@ -114,6 +114,7 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
   <span class="spacer"></span>
   <a class="ajuda-link" href="https://github.com/ian-iania/hermes-soulseek-playlist/blob/main/docs/PROBLEMAS.md" target="_blank" rel="noopener noreferrer">Problemas?</a>
   <button id="catalogos" title="Nomes oficiais no Deezer, MusicBrainz e Discogs">Catálogos</button>
+  <button id="compartilhar" title="Pastas que o app compartilha na rede Soulseek">Compartilhamento</button>
   <button id="conta">Conta Soulseek</button>
   <button class="help" id="ajuda-abrir" title="Instruções, passo a passo e explicação de cada parte do app">? Como usar</button>
   <button class="primary" id="nova">+ Nova playlist</button>
@@ -136,7 +137,7 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
       <input id="destino" placeholder="/Users/voce/Music/DJ" autocomplete="off" required>
       <button type="button" id="escolher">Escolher…</button>
     </div>
-    <div class="ajuda">Uma subpasta com o nome da playlist é criada dentro da pasta escolhida.</div>
+    <div class="ajuda">Uma subpasta com o nome da playlist é criada dentro da pasta escolhida. Essa subpasta passa a ser compartilhada na rede Soulseek (dá para desligar em "Compartilhamento").</div>
     <div id="msg-nova"></div>
     <div class="acoes" style="justify-content:flex-end">
       <button type="button" id="cancelar">Cancelar</button>
@@ -246,6 +247,22 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
   </form>
 </dialog>
 
+<dialog id="dlg-compartilhar">
+  <form method="dialog" id="form-compartilhar">
+    <h3 style="margin:0 0 6px">Compartilhamento na rede Soulseek</h3>
+    <div class="ajuda">O Soulseek funciona na base da troca: quem não compartilha nada costuma ser ignorado ou bloqueado por outros usuários, e isso piora as buscas e os downloads. Por isso o app compartilha a pasta de faixas prontas de cada playlist (só elas — nunca a pasta do app, Downloads ou Incompletos).</div>
+    <label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="comp-ativo" style="width:auto"> <span>Compartilhar as faixas prontas das minhas playlists (recomendado)</span></label>
+    <div class="ajuda">Pastas compartilhadas agora:</div>
+    <ul id="comp-lista" style="margin:6px 0 10px;padding-left:18px;word-break:break-all"></ul>
+    <div class="aviso">Outras pessoas da rede poderão baixar essas faixas de você. Compartilhe apenas o que você tem direito de distribuir; isso é responsabilidade de quem usa o app. Ao mudar, o slskd reinicia uma vez (a conexão cai por alguns segundos).</div>
+    <div id="msg-comp"></div>
+    <div class="acoes" style="justify-content:flex-end">
+      <button type="button" id="comp-fechar">Fechar</button>
+      <button type="submit" class="primary" id="comp-salvar">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlg-liberar">
   <form method="dialog" id="form-liberar">
     <h3 style="margin:0 0 6px">Liberar o Soulseek para outro programa</h3>
@@ -272,6 +289,7 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
     <input id="conta-usuario" autocomplete="off" maxlength="30">
     <label for="conta-senha">Senha</label>
     <input id="conta-senha" type="password" autocomplete="new-password">
+    <div class="ajuda" id="conta-senha-dica"></div>
     <div id="msg-conta"></div>
     <div class="acoes" style="justify-content:flex-end">
       <button type="button" id="conta-cancelar">Cancelar</button>
@@ -324,6 +342,7 @@ function detectarFonte(link) {
 }
 const hora = ts => ts ? new Date(ts * 1000).toLocaleString('pt-BR', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 
+let destinoPadrao = '';
 async function api(path, body) {
   const opts = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Painel': '1' }, body: JSON.stringify(body) };
   const res = await fetch(path, opts);
@@ -336,7 +355,7 @@ function desenharTopo() {
   const s = estado.slskd, pill = document.getElementById('slskd');
   const emEspera = s.reconexao && s.reconexao.estado === 'espera';
   const hora = emEspera ? new Date(s.reconexao.ate * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
-  const [cor, texto] = emEspera ? ['var(--warning)', `Soulseek recusou a conexão: tentativas em pausa até ${hora}`] : s.liberado ? ['var(--muted, #8a8a8a)', 'Soulseek liberado para outro programa'] : !s.online ? ['var(--critical)', 'slskd fora do ar: abra o slskd'] :
+  const [cor, texto] = s.senha_recusada ? ['var(--critical)', `O Soulseek recusou a senha de "${s.usuario}"`] : emEspera ? ['var(--warning)', `Soulseek recusou a conexão: tentativas em pausa até ${hora}`] : s.liberado ? ['var(--muted, #8a8a8a)', 'Soulseek liberado para outro programa'] : !s.online ? ['var(--critical)', 'slskd fora do ar: abra o slskd'] :
     !s.logado ? ['var(--warning)', !s.usuario ? 'Nenhuma conta Soulseek configurada' :
       (s.reconexao && s.reconexao.estado === 'tentando') ? `Reconectando "${s.usuario}" ao Soulseek…` :
       `Conta Soulseek "${s.usuario}" desconectada`] :
@@ -345,8 +364,9 @@ function desenharTopo() {
   if (emEspera) pill.append(el('button', { class: 'small', style: 'margin-left:6px', title: 'Tenta agora, sem esperar', onclick: reconectar }, 'Tentar agora'));
   if (s.liberado) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: reconectar }, 'Reconectar o app'));
   if (s.online && s.logado && estado.worker) pill.append(el('button', { class: 'small', style: 'margin-left:6px', title: 'Solta a conta Soulseek para você usar em outro programa', onclick: abrirLiberar }, 'Liberar'));
-  if (s.online && !s.logado && s.usuario) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: reconectar }, 'Reconectar'));
-  if (s.online && !s.logado) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: abrirConta }, 'Configurar conta'));
+  if (s.senha_recusada) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: abrirConta }, 'Corrigir senha'));
+  else if (s.online && !s.logado && s.usuario) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: reconectar }, 'Reconectar'));
+  if (s.online && !s.logado && !s.senha_recusada) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: abrirConta }, 'Configurar conta'));
   const w = document.getElementById('worker');
   w.hidden = !estado.worker.atual && !estado.worker.ultimo_erro;
   w.replaceChildren(estado.worker.atual ? 'Trabalhando em: ' + estado.worker.atual : 'Aviso: ' + (estado.worker.ultimo_erro || ''));
@@ -573,6 +593,7 @@ let ultimaChave = '';
 async function atualizar() {
   try {
     estado = await api('/api/estado');
+    if (estado.destino_padrao) destinoPadrao = estado.destino_padrao;
     if (!selecionada && estado.playlists.length) selecionada = estado.playlists[0].pasta;
     detalhe = selecionada ? await api('/api/playlist?pasta=' + encodeURIComponent(selecionada)).catch(() => null) : null;
     // Só redesenha quando algo mudou: redesenhar a cada 4 s engolia cliques no meio do redesenho.
@@ -590,13 +611,23 @@ async function atualizar() {
 }
 
 const dlg = document.getElementById('dlg'), msg = document.getElementById('msg-nova');
-document.getElementById('nova').onclick = () => { msg.replaceChildren(); dlg.showModal(); document.getElementById('link').focus(); };
+document.getElementById('nova').onclick = () => {
+  msg.replaceChildren();
+  const campo = document.getElementById('destino');
+  if (!campo.value.trim() && destinoPadrao) campo.value = destinoPadrao;   // nunca abre com a pasta em branco
+  dlg.showModal(); document.getElementById('link').focus();
+};
 document.getElementById('cancelar').onclick = () => dlg.close();
 document.getElementById('escolher').onclick = async () => {
+  const botao = document.getElementById('escolher');
+  botao.disabled = true;
+  msg.replaceChildren(el('div', { class: 'ajuda' }, 'Abrindo o seletor de pastas do macOS… se não aparecer, procure a janela atrás do navegador (ou digite o caminho).'));
   try {
     const r = await api('/api/escolher-pasta', { inicial: document.getElementById('destino').value || null });
     if (r.caminho) document.getElementById('destino').value = r.caminho;
+    msg.replaceChildren();
   } catch (e) { msg.replaceChildren(el('div', { class: 'aviso erro' }, e.message + ' Digite o caminho da pasta.')); }
+  finally { botao.disabled = false; }
 };
 document.getElementById('importar').onclick = async () => {
   const link = document.getElementById('link').value.trim(), destino = document.getElementById('destino').value.trim();
@@ -821,6 +852,24 @@ async function reconectar(ev) {
   catch (e) { if (botao) { botao.disabled = false; botao.textContent = 'Reconectar'; botao.title = e.message; } }
 }
 
+const dlgComp = document.getElementById('dlg-compartilhar'), msgComp = document.getElementById('msg-comp');
+function abrirCompartilhar() {
+  const c = (estado && estado.compartilhamento) || { ativo: true, pastas: [] };
+  msgComp.replaceChildren();
+  document.getElementById('comp-ativo').checked = c.ativo;
+  document.getElementById('comp-lista').replaceChildren(...(c.pastas.length ? c.pastas.map(p => el('li', {}, p)) : [el('li', {}, 'nenhuma ainda')]));
+  document.getElementById('comp-salvar').disabled = false;
+  dlgComp.showModal();
+}
+document.getElementById('compartilhar').onclick = abrirCompartilhar;
+document.getElementById('comp-fechar').onclick = () => dlgComp.close();
+document.getElementById('form-compartilhar').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const botao = document.getElementById('comp-salvar'); botao.disabled = true;
+  try { await api('/api/compartilhamento', { ativo: document.getElementById('comp-ativo').checked }); dlgComp.close(); await atualizar(); }
+  catch (e) { msgComp.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); botao.disabled = false; }
+});
+
 const dlgLib = document.getElementById('dlg-liberar'), msgLib = document.getElementById('msg-liberar');
 function abrirLiberar() { msgLib.replaceChildren(); document.getElementById('lib-confirmar').disabled = false; dlgLib.showModal(); }
 document.getElementById('lib-cancelar').onclick = () => dlgLib.close();
@@ -835,19 +884,25 @@ function abrirConta() {
   msgConta.replaceChildren();
   document.getElementById('conta-usuario').value = (estado && estado.slskd.usuario) || '';
   document.getElementById('conta-senha').value = '';
+  const salva = estado && estado.slskd.usuario && !estado.slskd.senha_recusada;
+  document.getElementById('conta-senha-dica').textContent = salva
+    ? 'A senha desta conta já está salva (com cópia no Keychain do Mac). Deixe em branco para manter; só digite se for trocar.'
+    : 'Digite a senha da conta. Ela fica salva neste Mac (slskd.yml e Keychain) e o app não volta a pedir.';
   dlgConta.showModal();
 }
 document.getElementById('conta').onclick = abrirConta;
 document.getElementById('conta-cancelar').onclick = () => dlgConta.close();
 document.getElementById('conta-salvar').onclick = async () => {
   const usuario = document.getElementById('conta-usuario').value.trim(), senha = document.getElementById('conta-senha').value;
-  if (!usuario || !senha) { msgConta.replaceChildren(el('div', { class: 'aviso erro' }, 'Informe o nome e a senha.')); return; }
+  const mantem = estado && estado.slskd.usuario === usuario && !estado.slskd.senha_recusada;
+  if (!usuario || (!senha && !mantem)) { msgConta.replaceChildren(el('div', { class: 'aviso erro' }, 'Informe o nome e a senha.')); return; }
   const botao = document.getElementById('conta-salvar');
   botao.disabled = true;
+  msgConta.replaceChildren(el('div', { class: 'ajuda' }, 'Conectando e conferindo a senha no Soulseek… (até 30 segundos)'));
   try {
     await api('/api/conta-soulseek', { usuario, senha });
     document.getElementById('conta-senha').value = '';
-    msgConta.replaceChildren(el('div', { class: 'aviso' }, 'Conta gravada. O slskd está reiniciando: em até um minuto o topo deve mostrar "Soulseek conectado".'));
+    msgConta.replaceChildren(el('div', { class: 'aviso' }, 'Conta conectada e senha guardada. Não precisa digitar de novo.'));
     setTimeout(() => { dlgConta.close(); atualizar(); }, 2500);
   } catch (e) { msgConta.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); }
   finally { botao.disabled = false; }

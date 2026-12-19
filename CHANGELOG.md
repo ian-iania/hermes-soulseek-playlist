@@ -1,8 +1,26 @@
 # Histórico de versões
 
-## 1.1.1
+## 1.3.0
 
 - **Disjuntor da conexão**: se a conta Soulseek fica 10 minutos seguidos sem conectar (servidor que fecha a conexão, bloqueio de IP, rede ruim), o app desliga o slskd, que sozinho ficaria tentando sem parar, e só tenta de novo depois de 30 min, 1 h, 2 h e 4 h (uma tentativa por vez). O topo mostra "tentativas em pausa até HH:MM" e o botão **Tentar agora**. Isso evita agravar um bloqueio temporário do servidor.
+
+## 1.2.2
+
+- **Senha do Soulseek guardada**: ao salvar a conta, o app confere o login no Soulseek. Se a senha for recusada, volta sozinho para a conta anterior em vez de sobrescrever uma senha que funcionava; se for aceita, guarda também uma cópia no Keychain do Mac.
+- O formulário "Conta Soulseek" avisa que a senha já está salva e aceita a senha em branco com o mesmo usuário ("manter a senha atual").
+- Se o Soulseek recusar a senha salva (`INVALIDPASS`), o app tenta uma vez a cópia do Keychain e, não havendo, **para de reconectar** (antes repetia a tentativa a cada ~15 minutos) e mostra "O Soulseek recusou a senha" com o botão **Corrigir senha**.
+
+## 1.2.1
+
+- Corrige o compartilhamento da 1.2.0: o slskd recusava subir quando várias playlists tinham a pasta de entrega com o mesmo nome ("Prontas para Rekordbox") por colisão de apelido. Agora cada pasta compartilhada recebe um apelido único (o nome da playlist) e as entradas da 1.2.0 são migradas sozinhas.
+- Se, mesmo assim, o slskd não subir 90 segundos depois de o app mudar as pastas compartilhadas, o app desliga o compartilhamento e restaura a lista anterior em vez de deixar o slskd fora do ar.
+
+## 1.2.0
+
+- **Compartilhamento automático**: o app agora compartilha no Soulseek a pasta de faixas prontas de cada playlist (existentes e novas), gravando em `shares.directories` do slskd.yml e reiniciando o slskd uma vez quando a lista muda. Só as pastas de entrega são compartilhadas — nunca a pasta do app, Downloads ou Incompletos; pastas que você já compartilhava ficam como estão. Quem não compartilha nada costuma ser ignorado na rede, o que piora buscas e downloads. Botão **Compartilhamento** no topo liga/desliga (desligar remove só o que o app adicionou).
+
+- **Nova playlist**: o campo "Salvar as faixas prontas em" agora já vem preenchido (a mesma pasta-mãe das playlists existentes, ou `~/Music/Garimpo Digital`), então a importação nunca fica travada em "Informe o link e a pasta".
+- O botão **Escolher…** mostra que está abrindo o seletor de pastas e o diálogo do macOS abre na frente do navegador (antes podia ficar escondido atrás, parecendo que o botão não fazia nada).
 
 ## 1.1.0
 

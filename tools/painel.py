@@ -28,6 +28,7 @@ for candidate in (HERE / 'canonical-app', HERE.parent / 'app'):
 
 import atualizar_lista  # noqa: E402
 import atualizar_regras  # noqa: E402
+import compartilhamento  # noqa: E402
 import edicoes  # noqa: E402
 import excluir_playlist  # noqa: E402
 import nomes_alternativos  # noqa: E402
@@ -86,7 +87,7 @@ class Worker(threading.Thread):
     """Roda, uma playlist por vez, as re-buscas devidas e o runner com --download."""
 
     def __init__(self, base, interval=10, api_factory=None, popen=subprocess.Popen, python=sys.executable,
-                 conta=None):
+                 conta=None, shares_config=None):
         super().__init__(daemon=True, name='worker')
         self.base, self.interval, self.popen, self.python = Path(base), interval, popen, python
         self.conta = conta or slskd_conta
@@ -97,6 +98,11 @@ class Worker(threading.Thread):
         self.last_run, self._api = {}, None
         self.slskd = {'online': False, 'logado': False, 'verificado_em': None}
         self.liberado = False   # o usuário soltou a conta Soulseek de propósito (slskd desligado)
+        self.shares_config = shares_config   # slskd.yml onde gravar as pastas compartilhadas (None: não mexe)
+        self.compartilhar_pendente = False
+        self.senha_recusada = False      # o Soulseek rejeitou a senha salva: não adianta tentar de novo
+        self.senha_restaurada = False    # já tentou a cópia do Keychain nesta rodada
+        self.compartilhar_conferir_em = None   # depois de reiniciar, confere se o slskd subiu
 
     def api(self):
         if self._api is None:
@@ -144,8 +150,40 @@ class Worker(threading.Thread):
             self.wake.wait(self.interval)
             self.wake.clear()
 
+    def sincronizar_compartilhamento(self):
+        """Põe a pasta de entrega de cada playlist em shares do slskd e reinicia o slskd uma vez, se mudou."""
+        if self.shares_config is None:
+            return
+        if self.compartilhar_conferir_em is not None and now() >= self.compartilhar_conferir_em:
+            self.compartilhar_conferir_em = None
+            if not self.slskd.get('online') and not self.liberado:
+                # o slskd não subiu com as pastas novas (configuração recusada): desliga o compartilhamento do app
+                compartilhamento.definir(self.base, False)
+                log('compartilhamento: slskd não subiu com as pastas novas; compartilhamento do app desligado')
+        try:
+            if compartilhamento.sincronizar(self.base, playlists(self.base), config=self.shares_config):
+                self.compartilhar_pendente = True
+                log('compartilhamento: pastas das playlists adicionadas ao slskd.yml')
+        except (OSError, slskd_conta.ContaError) as exc:
+            log(f'compartilhamento: {type(exc).__name__}')
+            return
+        if not self.compartilhar_pendente:
+            return
+        if self.process is not None or self.liberado or not self.slskd.get('online'):
+            return   # o slskd lê a lista quando subir; se estiver rodando, reinicia assim que der
+        try:
+            self.conta.restart()
+            self._api = None
+            self.compartilhar_pendente = False
+            self.compartilhar_conferir_em = now() + 90
+            self.slskd['verificado_em'] = None
+            log('compartilhamento: slskd reiniciado para compartilhar as pastas')
+        except Exception as exc:
+            log(f'compartilhamento: reinício falhou: {type(exc).__name__}')
+
     def cycle(self):
         slskd = self.refresh_slskd()
+        self.sincronizar_compartilhamento()
         self.reconectar_se_preciso(slskd)
         for root in playlists(self.base):
             if self.stopping.is_set():
@@ -194,8 +232,13 @@ class Worker(threading.Thread):
         if not slskd['online']:
             return  # slskd fora do ar: quem o liga é o app Garimpo Digital
         self.reconexao.observar(slskd['logado'], now())
-        if slskd['logado'] or not self.conta.current_username():
+        if slskd['logado']:
+            self.senha_recusada = self.senha_restaurada = False
             return
+        if not self.conta.current_username():
+            return
+        if self.verificar_senha():
+            return   # senha recusada: o painel pede a senha certa; reconectar com ela só repetiria o erro
         if self.reconexao.deve_desligar(agora):
             try:
                 espera = self.reconexao.iniciar_espera(agora)
@@ -218,6 +261,31 @@ class Worker(threading.Thread):
         except Exception as exc:  # a próxima tentativa vem no tempo do plano
             log(f'reconexão automática falhou: {type(exc).__name__}')
         self.slskd['verificado_em'] = None  # confere o resultado no próximo ciclo
+
+    def verificar_senha(self):
+        """True se o Soulseek recusou a senha salva. Antes de desistir, tenta uma vez a cópia do Keychain."""
+        if self.shares_config is None:
+            return False
+        if slskd_conta.login_result(self.shares_config)[0] != 'recusada':
+            self.senha_recusada = False
+            return False
+        if not self.senha_restaurada:
+            self.senha_restaurada = True
+            try:
+                backup = slskd_conta.restore_from_keychain(self.shares_config)
+                if backup:
+                    slskd_conta.write_account(backup[0], backup[1], self.shares_config)
+                    self.conta.restart()
+                    self._api = None
+                    self.slskd['verificado_em'] = None
+                    log('Soulseek recusou a senha salva: voltei à cópia do Keychain e reconectei')
+                    return True
+            except Exception as exc:
+                log(f'cópia do Keychain não aplicada: {type(exc).__name__}')
+        if not self.senha_recusada:
+            log('Soulseek recusou a senha salva: parei de reconectar até a senha ser corrigida no painel')
+        self.senha_recusada = True
+        return True
 
     def run_runner(self, root):
         operations = root / 'operations'
@@ -248,14 +316,16 @@ class Worker(threading.Thread):
 
 def choose_folder(initial=None, run=subprocess.run):
     """Seletor de pasta nativo do macOS (tem o botão Nova Pasta). None se cancelado."""
-    script = ['-e', 'activate']
     prompt = 'Escolha onde salvar as faixas prontas'
+    # Dentro do System Events o diálogo abre na frente do navegador (sem isso ele pode ficar escondido atrás).
+    script = ['-e', 'tell application "System Events"', '-e', 'activate']
     if initial and Path(initial).is_dir():
         quoted = '"' + str(initial).replace('\\', '\\\\').replace('"', '\\"') + '"'
         script += ['-e', f'POSIX path of (choose folder with prompt "{prompt}" '
                          f'default location (POSIX file {quoted}))']
     else:
         script += ['-e', f'POSIX path of (choose folder with prompt "{prompt}")']
+    script += ['-e', 'end tell']
     try:
         result = run(['osascript'] + script, capture_output=True, text=True, timeout=900)
     except OSError:
@@ -269,8 +339,9 @@ def choose_folder(initial=None, run=subprocess.run):
 
 class Painel:
     def __init__(self, base, worker, port=PORT, chooser=choose_folder, opener=None, importer=None, conta=None,
-                 catalogos_path=None, catalogos_opener=None, lista_fetch=None):
+                 catalogos_path=None, catalogos_opener=None, lista_fetch=None, shares_config=None):
         self.base, self.worker, self.port = Path(base).expanduser(), worker, port
+        self.shares_config = shares_config
         self.lista_fetch = lista_fetch   # leitura da playlist na fonte (os testes trocam por uma falsa)
         self.catalogos_path, self.catalogos_opener = catalogos_path, catalogos_opener
         self.chooser, self.importer = chooser, importer or playlist_import.create_project
@@ -295,16 +366,38 @@ class Painel:
         slskd['usuario'] = self.conta.current_username()
         slskd['reconexao'] = self.worker.reconexao.resumo(now()) if self.worker else None
         slskd['liberado'] = bool(self.worker and self.worker.liberado)
+        slskd['senha_recusada'] = bool(self.worker and self.worker.senha_recusada)
         icones = {}
         for name in sorted(FONTE_ARQUIVOS):
             if (FONTES / name).is_file():
                 icones.setdefault(name.rsplit('.', 1)[0], name)
         config = nomes_alternativos.load_config(self.catalogos_path)
         catalogos = {'discogs': bool(config['discogs_token']), 'discogs_usuario': config.get('discogs_usuario')}
-        return {'base': str(self.base), 'slskd': slskd, 'playlists': summaries, 'agora': now(), 'icones_fonte': icones,
+        return {'base': str(self.base), 'destino_padrao': self.destino_padrao(), 'slskd': slskd,
+                'compartilhamento': self.compartilhamento(), 'playlists': summaries, 'agora': now(), 'icones_fonte': icones,
                 'catalogos': catalogos,
                 'worker': {'atual': current, 'ultimo_ciclo': self.worker.last_cycle if self.worker else None,
                            'ultimo_erro': self.worker.last_error if self.worker else None}}
+
+    def compartilhamento(self):
+        resumo = {'ativo': compartilhamento.carregar(self.base)['ativo'], 'pastas': []}
+        if self.shares_config is not None:
+            resumo['pastas'] = slskd_conta.read_shares(self.shares_config)
+        return resumo
+
+    def destino_padrao(self):
+        """Pasta sugerida para novas playlists: a mesma pasta-mãe das que já existem (a mais recente);
+        sem nenhuma no padrão novo, ~/Music/Garimpo Digital."""
+        found = []
+        for root in playlists(self.base):
+            try:
+                criteria = json.loads((root / 'criterios_busca.json').read_text(encoding='utf-8'))
+                output = Path(str(criteria.get('output_dir') or ''))
+                if output.is_absolute() and output.name == root.name:   # padrão novo: <destino>/<nome da playlist>
+                    found.append((root.stat().st_mtime, str(output.parent)))
+            except (OSError, ValueError):
+                continue
+        return max(found)[1] if found else str(Path.home() / 'Music' / 'Garimpo Digital')
 
     def playlist(self, pasta):
         current = self.worker.current if self.worker else None
@@ -313,6 +406,7 @@ class Painel:
     def _slskd_mudou(self):
         if self.worker:
             self.worker.liberado = False
+            self.worker.senha_recusada = self.worker.senha_restaurada = False
             self.worker.reconexao.reset(now())  # o usuário agiu: recomeça o plano e desfaz a pausa
             self.worker._api = None
             self.worker.slskd['verificado_em'] = None  # reconsulta já no próximo pedido
@@ -325,7 +419,10 @@ class Painel:
                 return {'ok': False, 'existente': existing,
                         'mensagem': f'Esta playlist já está no painel (pasta "{existing}"). Nada foi importado.'}
             destino = str(body.get('destino') or '').strip()
-            return self.importer(self.base, body.get('link'), destino)
+            result = self.importer(self.base, body.get('link'), destino)
+            if self.worker:
+                self.worker.wake.set()   # compartilha a pasta nova no próximo ciclo
+            return result
         if path == '/api/conta-soulseek':
             try:
                 saved = self.conta.change(body.get('usuario'), body.get('senha'))
@@ -333,6 +430,13 @@ class Painel:
                 raise ValueError(str(exc)) from None
             self._slskd_mudou()
             return {'ok': True, 'usuario': saved}
+        if path == '/api/compartilhamento':
+            if not isinstance(body.get('ativo'), bool):
+                raise ValueError('Informe ativo: true ou false.')
+            compartilhamento.definir(self.base, body['ativo'])
+            if self.worker:
+                self.worker.wake.set()   # o próximo ciclo regrava o slskd.yml e reinicia o slskd
+            return {'ok': True, **self.compartilhamento()}
         if path == '/api/liberar-soulseek':
             if not self.worker:
                 raise ValueError('O painel está sem o processo de downloads; nada a liberar.')
@@ -558,8 +662,8 @@ def main(argv=None):
     parser.add_argument('--port', type=int, default=PORT)
     parser.add_argument('--sem-worker', action='store_true', help='Só o painel, sem rodar downloads.')
     args = parser.parse_args(argv)
-    worker = None if args.sem_worker else Worker(args.base)
-    painel = Painel(args.base, worker, port=args.port)
+    worker = None if args.sem_worker else Worker(args.base, shares_config=slskd_conta.CONFIG)
+    painel = Painel(args.base, worker, port=args.port, shares_config=slskd_conta.CONFIG)
     server = ThreadingHTTPServer(('127.0.0.1', args.port), make_handler(painel))
     if worker:
         worker.start()
