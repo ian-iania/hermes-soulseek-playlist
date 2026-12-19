@@ -101,10 +101,115 @@ def stop(binary=None, run=subprocess.run, sleep=time.sleep):
     sleep(2)
 
 
-def change(username, password, config=CONFIG, **restart_kwargs):
+KEYCHAIN_SERVICE = 'garimpo-soulseek'
+_LOGIN_OK = re.compile(r'Logged in to the Soulseek server as (.+?)\s*$')
+
+
+def keychain_get(username, run=subprocess.run):
+    """Senha guardada no Keychain do macOS para este usuário Soulseek (None se não houver)."""
+    try:
+        result = run(['security', 'find-generic-password', '-a', username, '-s', KEYCHAIN_SERVICE, '-w'],
+                     capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return result.stdout.rstrip('\n') or None if result.returncode == 0 else None
+
+
+def keychain_set(username, password, run=subprocess.run):
+    try:
+        run(['security', 'add-generic-password', '-U', '-a', username, '-s', KEYCHAIN_SERVICE, '-w', password],
+            capture_output=True, text=True, timeout=15, check=False)
+    except (OSError, subprocess.SubprocessError):
+        pass   # o Keychain é só uma cópia de segurança; a senha de uso fica no slskd.yml
+
+
+def current_password(config=CONFIG):
+    try:
+        text = Path(config).read_text(encoding='utf-8')
+    except OSError:
+        return None
+    block = re.search(r'(?m)^soulseek:\n((?:[ ]+.*\n?)*)', text)
+    match = re.search(r'(?m)^  password: (.+)$', block.group(1)) if block else None
+    if not match or match.group(1).strip() in ('null', '~', ''):
+        return None
+    try:
+        return json.loads(match.group(1))
+    except ValueError:
+        return match.group(1).strip().strip('"\'')
+
+
+def login_result(config=CONFIG, since=None):
+    """Último resultado de login no log do slskd: ('ok', usuario), ('recusada', None) ou (None, None).
+
+    ``since`` é um horário local 'YYYY-MM-DDTHH:MM:SS': só vale o que aparece depois dele.
+    """
+    logs = sorted((Path(config).parent / 'logs').glob('slskd-*.log'))
+    if not logs:
+        return None, None
+    try:
+        lines = logs[-1].read_text(encoding='utf-8', errors='replace').splitlines()[-400:]
+    except OSError:
+        return None, None
+    for line in reversed(lines):
+        stamp = line[1:20] if line.startswith('[') else ''
+        if since and stamp and stamp < since:
+            break
+        if 'INVALIDPASS' in line:
+            return 'recusada', None
+        match = _LOGIN_OK.search(line)
+        if match:
+            return 'ok', match.group(1)
+    return None, None
+
+
+def _wait_login(config, since, sleep, clock, timeout):
+    deadline = clock() + timeout
+    while True:
+        status, _ = login_result(config, since)
+        if status or clock() >= deadline:
+            return status
+        sleep(2)
+
+
+def change(username, password, config=CONFIG, verify=True, verify_timeout=30, run=subprocess.run,
+           sleep=time.sleep, clock=time.monotonic, **restart_kwargs):
+    """Troca a conta, reinicia o slskd e confere o login.
+
+    Senha em branco com o mesmo usuário mantém a senha já salva. Se o Soulseek recusar a senha nova, volta
+    sozinho para a conta anterior (nunca deixa uma senha errada sobrescrever uma que funcionava). Depois de um
+    login confirmado, guarda uma cópia da senha no Keychain.
+    """
+    previous_user, previous_password = current_username(config), current_password(config)
+    username = str(username or '').strip()
+    if not str(password or '') and username and username == previous_user:
+        password = previous_password or keychain_get(username, run) or ''
+    username, password = validate(username, password)
+    since = time.strftime('%Y-%m-%dT%H:%M:%S')
     saved = write_account(username, password, config)
-    restart(config=config, **restart_kwargs)
+    restart(config=config, run=run, sleep=sleep, **restart_kwargs)
+    if not verify:
+        return saved
+    status = _wait_login(config, since, sleep, clock, verify_timeout)
+    if status == 'ok':
+        keychain_set(username, password, run)
+    elif status == 'recusada':
+        if previous_user and previous_password:
+            write_account(previous_user, previous_password, config)
+            restart(config=config, run=run, sleep=sleep, **restart_kwargs)
+            raise ContaError(f'O Soulseek recusou a senha informada para "{username}". Mantive a conta anterior '
+                             f'("{previous_user}"). Se o nome já é de outra pessoa, escolha outro.')
+        raise ContaError(f'O Soulseek recusou a senha informada para "{username}". Confira a senha, '
+                         'ou escolha outro nome (um nome novo cria a conta no primeiro acesso).')
     return saved
+
+
+def restore_from_keychain(config=CONFIG, run=subprocess.run):
+    """Se o Keychain guarda uma senha diferente da do slskd.yml para o mesmo usuário, devolve (usuario, senha)."""
+    user, password = current_username(config), current_password(config)
+    if not user:
+        return None
+    backup = keychain_get(user, run)
+    return (user, backup) if backup and backup != password else None
 
 
 # --- pastas compartilhadas (shares.directories) -------------------------------------------------
