@@ -21,7 +21,7 @@ _GROUPS = {
     'pending': ('procurando', 'Ainda não buscada'),
     'dry_run': ('procurando', 'Ainda não buscada'),
     'needs_review': ('revisao', 'Revisar versão'),
-    'exists_in_other_library': ('pulada', 'Já está na biblioteca'),
+    'exists_in_other_library': ('ja_tenho', 'Já está na biblioteca'),
     'skipped_by_user': ('pulada', 'Pulada'),
     'not_selected': ('pulada', 'Fora do lote'),
 }
@@ -29,7 +29,8 @@ _RETRY_LABEL = {'notfound': 'Não encontrada', 'transfer_failed': 'Download falh
                 'validation_failed': 'Arquivo reprovado', 'search_error': 'Erro na busca'}
 ACTIVE_GROUPS = {'procurando', 'na_fila', 'fila_parada', 'baixando'}
 # Segmentos da barra de progresso (partes do todo), na ordem de leitura.
-SEGMENTS = (('pronta', 'Prontas'), ('andamento', 'Em andamento'), ('aguardando_rebusca', 'Aguardando nova busca'),
+SEGMENTS = (('pronta', 'Prontas'), ('ja_tenho', 'Já no computador'), ('andamento', 'Em andamento'),
+            ('aguardando_rebusca', 'Aguardando nova busca'),
             ('revisao', 'Revisar'), ('nao_encontrada', 'Não encontradas'), ('pulada', 'Puladas'))
 
 
@@ -102,6 +103,10 @@ def playlist_state(root, now, worker=None):
             label = _REVIEW_LABEL[track['review_reason']]
         if track.get('removed_from_source') and group == 'pulada':
             label = 'Saiu da playlist'
+        no_computador = record.get('external_library_source') == 'computador' and group == 'ja_tenho'
+        if no_computador:
+            label = 'Já tenho no computador'
+        lower = record.get('local_lower_quality') if group != 'pronta' else None
         retries = int(record.get('retry_count') or 0)
         if retries and group in ACTIVE_GROUPS:
             requeued += 1
@@ -133,6 +138,12 @@ def playlist_state(root, now, worker=None):
             'palpite': palpites.for_track(guesses, track) if group == 'revisao' else None,
             'sem_duracao': not int(track.get('duration_ms') or 0),
             'arquivo': Path(record['final_path']).name if record.get('final_path') else None,
+            'arquivo_local': record.get('local_path') if no_computador else None,
+            'formato_local': record.get('local_format') if no_computador else None,
+            'copias_locais': len(record.get('local_copies') or []) if no_computador else 0,
+            'qualidade_menor_local': ({'caminho': lower.get('path'), 'motivo': lower.get('motivo')}
+                                      if isinstance(lower, dict) else None),
+            'baixar_mesmo_assim': bool(record.get('local_ignored')),
             'pode_rebuscar': group in ('aguardando_rebusca', 'nao_encontrada') or
                              (group in ('na_fila', 'fila_parada') and not record.get('bytes_transferred')
                               and bool(record.get('transfer_id'))),
@@ -148,6 +159,7 @@ def playlist_state(root, now, worker=None):
         'revisao': groups['revisao'],
         'nao_encontrada': groups['nao_encontrada'] + groups['erro'],
         'pulada': groups['pulada'],
+        'ja_tenho': groups['ja_tenho'],
     }
     return {
         'pasta': root.name, 'nome': catalog.get('playlist_name') or root.name,
@@ -157,6 +169,7 @@ def playlist_state(root, now, worker=None):
         'entrega_mp3': (criteria.get('delivery') or {}).get('output_format') == 'mp3_320',
         'regras_novas': atualizar_regras.has_new_rules(criteria),
         'lista_verificada_em': catalog.get('last_list_check_at'),
+        'biblioteca_conferida': catalog.get('local_library_check'),
         'ultima_atualizacao_lista': (catalog.get('list_updates') or [None])[-1],
         'rebusca_pendente': retry_request is not None,
         'destino': criteria.get('output_dir') or str(root / 'Prontas para Rekordbox'),
@@ -169,7 +182,7 @@ def playlist_state(root, now, worker=None):
             'na_fila': groups['na_fila'] + groups['fila_parada'], 'fila_parada': groups['fila_parada'],
             'procurando': groups['procurando'], 'voltaram_fila': requeued,
             'aguardando_rebusca': groups['aguardando_rebusca'], 'nao_encontradas': segments['nao_encontrada'],
-            'revisao': groups['revisao'], 'puladas': groups['pulada'],
+            'revisao': groups['revisao'], 'puladas': groups['pulada'], 'ja_tenho': groups['ja_tenho'],
         },
         'segmentos': [{'id': key, 'rotulo': label, 'valor': segments[key]} for key, label in SEGMENTS],
         'proxima_rebusca': next_retry,

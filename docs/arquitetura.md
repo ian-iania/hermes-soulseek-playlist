@@ -16,6 +16,7 @@ O sistema tem quatro camadas. Só as três primeiras são necessárias para baix
 | `runner.py` | Máquina de estados por faixa; lock de instância única; JSON gravado de forma atômica; cliente da API do slskd (`searches`, `transfers/downloads/batches`); `AudioValidator` (ffprobe, verificação de todos os frames de MP3 CBR 320, hash PCM, conversão para WAV com dither) |
 | `matching.py` | Escolha conservadora: título e versão exatos, artista principal no nome do arquivo, duração ±6 s (ou a tolerância da faixa: 15 s em vídeos do YouTube que não são de canal oficial), MP3 só 320 CBR, ordem de formatos definida por playlist; para títulos de vídeo, testa também a leitura com artista e título invertidos |
 | `external_library.py` | Compara faixas com a planilha de uma biblioteca existente |
+| `biblioteca_local.py` | "Já tenho no computador": varre `~/Music`, as pastas do botão Biblioteca (`~/Library/Application Support/soulseek-playlist/biblioteca.json`) e as pastas de entrega das playlists, nunca `Downloads/` nem `Incompletos/` da base, sem seguir links nem entrar em pacotes (`.musiclibrary`, `.app`…); teto de 300 000 arquivos e 120 s. Indexa só nomes; casa com as regras do `matching.py` (título e versão exatos, artista principal no caminho relativo, aceita "03 Título" do iTunes) e confere o áudio com `AudioValidator.validate` (duração na tolerância da faixa, codec real, MP3 320 CBR em todos os quadros, só formatos da playlist). Achou: `exists_in_other_library` + `skip_download` + `local_path`/`local_format`/`local_copies` e `external_library_source: "computador"`, que o runner já pula. Cópia inferior: só `local_lower_quality` (a faixa é baixada). Só toca faixas ainda por buscar ou não encontradas, sem transferência ativa; marca da planilha não é refeita; arquivo que sumiu devolve a faixa para a busca; "Baixar mesmo assim" grava `local_ignored`. Varre antes do lock e grava com o lock. Rotas: `/api/conferir-biblioteca`, `/api/mostrar-arquivo` (`open -R` só no caminho gravado pelo app), `/api/baixar-mesmo-assim`, `/api/biblioteca`; roda também dentro de `/api/importar` e de `/api/atualizar-lista` |
 | `fresh_sources.py` | Escolhe fontes novas quando um par trava, sem baixar a qualidade |
 | `refazer_buscas.py` | Rebusca as pendências sem mexer em filas nem em downloads (uso manual, por linha de comando) |
 | `playlist_import.py` | Parte comum da importação: escolhe a fonte pelo link e cria a pasta da playlist com as travas de download desligadas |
@@ -52,7 +53,7 @@ flowchart LR
 
 ## Status por faixa
 
-`pending → ready_pending → queued → downloading → completed_verified`, com desvios para `notfound`, `needs_review`, `transfer_failed`, `validation_failed`, `exists_in_other_library` e `skipped_by_user`. A tabela completa está em [hermes/HERMES.md](../hermes/HERMES.md).
+`pending → ready_pending → queued → downloading → completed_verified`, ou direto `pending → exists_in_other_library` quando a faixa já está no computador, com desvios para `notfound`, `needs_review`, `transfer_failed`, `validation_failed`, `exists_in_other_library` e `skipped_by_user`. A tabela completa está em [hermes/HERMES.md](../hermes/HERMES.md).
 
 ## Segurança do painel
 
