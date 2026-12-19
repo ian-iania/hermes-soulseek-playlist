@@ -119,12 +119,14 @@ O botão roxo **? Como usar**, no topo do painel, abre um guia ilustrado dentro 
 1. Abra o app **Garimpo Digital**: **Command + espaço**, digite `Garimpo Digital` e aperte **Enter**.
 2. Clique em **+ Nova playlist**, cole o link da playlist do Spotify (no Spotify: **⋯** → **Compartilhar** → **Copiar link**) ou do YouTube (na playlist: **Compartilhar** → **Copiar**) e clique em **Escolher…** para escolher ou criar a pasta das músicas. O painel mostra de qual serviço é o link.
 3. Clique em **Importar**. Aparece um aviso dizendo que **nada foi baixado ainda**: clique em **Iniciar downloads** ali mesmo para começar, ou escolha "Conferir a lista primeiro". Nesse caso a playlist fica na barra da esquerda como "falta iniciar os downloads", com o botão azul **Iniciar downloads** no alto da página dela.
-4. Quando a playlist ganhar músicas novas, abra-a no painel e clique em **Atualizar lista**: o app lê a playlist de novo e acrescenta só as faixas novas ao fim da fila, sem mexer nas que já estão prontas.
-5. Em qualquer faixa ainda não pronta, **Editar** corrige artista e título (a faixa volta para a fila e é buscada com o novo nome) e **Excluir** tira a faixa da lista. Para excluir, digite a palavra `excluir` e aperte **Enter**; arquivos já prontos no disco não são apagados.
+4. Antes de qualquer download, o app confere se você **já tem** cada música no computador (na pasta Música e nas pastas que você indicar no botão **Biblioteca**). As que já estão lá aparecem como **Já tenho no computador**, com o caminho do arquivo e o botão **Mostrar no Finder**, e não são baixadas de novo.
+5. Quando a playlist ganhar músicas novas, abra-a no painel e clique em **Atualizar lista**: o app lê a playlist de novo e acrescenta só as faixas novas ao fim da fila, sem mexer nas que já estão prontas.
+6. Em qualquer faixa ainda não pronta, **Editar** corrige artista e título (a faixa volta para a fila e é buscada com o novo nome) e **Excluir** tira a faixa da lista. Para excluir, digite a palavra `excluir` e aperte **Enter**; arquivos já prontos no disco não são apagados.
 
 | No painel | Significa |
 | --- | --- |
 | Prontas | Baixadas, conferidas e já na sua pasta |
+| Já tenho no computador | A música já estava no seu Mac (mesma faixa, mesma versão, qualidade boa); não é baixada. O painel mostra onde está o arquivo |
 | Baixando agora / Na fila | Em andamento; "sem resposta" é quem tem a música e ainda não liberou o envio |
 | Ainda não buscadas | Esperando a vez de procurar |
 | Aguardando nova busca | Não deu certo agora; o app tenta de novo sozinho |
@@ -154,6 +156,8 @@ O nome e a senha ficam salvos no Mac depois da primeira conexão. Se a conexão 
 **Como apago uma playlist de teste e tudo o que ela baixou?** Abra a playlist e clique em **Excluir playlist** (botão vermelho, no alto). O painel mostra quantos arquivos e quantos MB serão apagados (prontas, cópias "Sem perda" e downloads do Soulseek) e pede que você digite `excluir` e aperte Enter. Com a opção "Apagar também do disco" marcada, saem os arquivos que o próprio app entregou (só os que ele registrou, conferidos um a um dentro da pasta de destino) e a pasta `Downloads/<playlist>`; arquivos seus na mesma pasta ficam, e a pasta só é removida se sobrar vazia. Desmarcando a opção, só a playlist some do app e os arquivos ficam. Transferências em andamento são canceladas no slskd. **Não vai para a Lixeira e não tem como desfazer.** Se uma rodada estiver em andamento, clique em **Pausar** antes.
 
 **E se eu importar de novo uma playlist que já tenho?** O app percebe que é a mesma playlist (pelo link, não pelo nome) e não cria uma cópia nem busca tudo de novo: avisa e oferece **Atualizar a lista desta playlist**. O mesmo vale para o botão **Atualizar lista** em cada playlist. O app lê a playlist de novo e compara faixa a faixa: as **novas** entram no fim da lista e são buscadas; as que **já existiam** (prontas, em andamento ou não encontradas) ficam exatamente como estão; as que **saíram** da playlist ficam marcadas "Saiu da playlist" e deixam de ser buscadas, sem apagar arquivo nenhum; se voltarem, voltam para a busca. Faixas que você excluiu continuam excluídas. Se a fonte entregar só parte da lista (o limite de 100 faixas, ou um total que ela não informa), nenhuma faixa é considerada removida: só as novas entram. Antes de mudar, um backup fica em `backups/` dentro da pasta da playlist. Se uma rodada de downloads estiver em andamento, clique em **Pausar** antes. Playlists criadas antes desta versão aceitam as faixas novas, mas só passam a pular as que saíram depois de **Atualizar para as regras novas**.
+
+**Como o app sabe que eu já tenho a música?** Ao importar uma playlist (e ao clicar em **Atualizar lista** ou **Conferir no computador**), o app olha os arquivos de música da pasta **Música** do Mac, das pastas que você acrescentar no botão **Biblioteca** (um HD externo, por exemplo) e das pastas de entrega das suas playlists. Usa as mesmas regras do Soulseek: o nome do arquivo precisa ter o mesmo título e a mesma versão (com ou sem o artista e o número da faixa na frente, como "03 Título.m4a" dentro de Artista/Álbum), o artista precisa aparecer no nome do arquivo ou de uma pasta, a duração é medida no próprio áudio e a qualidade é conferida no arquivo: sem perda (WAV, FLAC, AIFF, ALAC) ou MP3 320 em todos os quadros. Uma cópia em qualidade menor (MP3 192, AAC) **não conta**: a faixa é baixada e o painel avisa "no computador só em MP3 192 kbps". O app só lê essas pastas; nunca move, renomeia nem apaga nada nelas. Se discordar, **Baixar mesmo assim** devolve a faixa para a busca, e o app não a marca de novo.
 
 **E as faixas "Remaster"?** O Spotify costuma escrever "Música - 2009 Remaster"; no Soulseek o arquivo quase sempre está só como "Música". Remasterização conta como a mesma versão; remix, edit e extended continuam sendo versões diferentes.
 
@@ -238,15 +242,15 @@ Versões fixadas: Python 3.12.16 ([python-build-standalone](https://github.com/a
 ### Testes
 
 ```bash
-(cd app && python3 -m unittest -q)                                          # 234 testes
-(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 58 testes
+(cd app && python3 -m unittest -q)                                          # 255 testes
+(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 64 testes
 ```
 
-Quatro testes usam o ffmpeg real (`SOULSEEK_FFMPEG`, a cópia em `~/.local/opt/soulseek-playlist`, o Homebrew ou o PATH). Os demais rodam sem rede e sem ffmpeg.
+Cinco testes usam o ffmpeg real (`SOULSEEK_FFMPEG`, a cópia em `~/.local/opt/soulseek-playlist`, o Homebrew ou o PATH). Os demais rodam sem rede e sem ffmpeg.
 
 ### Atualizar para uma versão nova
 
-Versão atual: **1.3.0** (veja o [CHANGELOG](CHANGELOG.md)).
+Versão atual: **1.4.0** (veja o [CHANGELOG](CHANGELOG.md)).
 
 Quem instalou pela linha única cola a **mesma linha** de novo no Terminal: ela baixa o código mais novo e troca o app (o antigo vai para `~/Music/Soulseek-Playlist/tools/.backup-<data>`); playlists, músicas, conta Soulseek e token do Discogs ficam como estão. Quem instalou pelo git roda `git pull` e `bash instalar.sh --atualizar --abrir`. Depois, o painel mostra **Atualizar para as regras novas** nas playlists antigas, que continuam com a cópia do código que receberam até o usuário pedir.
 

@@ -46,7 +46,7 @@ No YouTube só a lista é lida; as músicas vêm do Soulseek. Faixas com `versio
 
 O importador lê a página pública do Spotify (sem login), cria `<Playlist>/` com catálogo, critérios (travas desligadas) e `app/`, e cria a subpasta `<destino>/<Playlist>`. Limites que você deve explicar ao usuário: só playlists públicas, e o Spotify entrega no máximo as 100 primeiras faixas (o resultado traz `cortada: true` e o total real quando isso acontece).
 
-Ajuste `format_preference` no `criterios_busca.json` só se o usuário pedir (valores: `MP3_CBR_320`, `WAV`, `FLAC`, `AIFF`, `ALAC`). Se houver planilha de uma biblioteca existente, use `external_library.match_library_row` e marque `skip_download` só nas correspondências confirmadas.
+Ajuste `format_preference` no `criterios_busca.json` só se o usuário pedir (valores: `MP3_CBR_320`, `WAV`, `FLAC`, `AIFF`, `ALAC`). Se houver planilha de uma biblioteca existente, use `external_library.match_library_row` e marque `skip_download` só nas correspondências confirmadas. Para conferir os arquivos do próprio Mac, use `biblioteca_local.check(<playlist>)` (o painel já faz isso ao importar): ele marca `exists_in_other_library` com `local_path` só quando o título, a versão, o artista, a duração e a qualidade batem no arquivo real.
 
 Validar sem rede: `$PY "<Playlist>/app/runner.py" --root "<Playlist>"`. Esse modo não busca nada; só confere o catálogo.
 
@@ -67,7 +67,8 @@ Validar sem rede: `$PY "<Playlist>/app/runner.py" --root "<Playlist>"`. Esse mod
 | `notfound` | Nenhum candidato passou nas regras |
 | `needs_review` | Versão ambígua: o operador decide |
 | `transfer_failed`, `validation_failed` | Falhou com todos os candidatos tentados |
-| `exists_in_other_library`, `skipped_by_user` | Pulada de propósito |
+| `exists_in_other_library` | Já está no computador (`local_path`) ou na planilha da biblioteca: não é baixada |
+| `skipped_by_user` | Pulada de propósito |
 
 Campos de re-busca no registro: `retry_count` (vezes que voltou para a busca), `next_retry_at`, `first_failed_at`, `retry_exhausted` (desistiu após 7 dias) e `retry_history`. Troca de usuário por fila parada (regras novas): `trocas_de_usuario` e `usuarios_parados`.
 

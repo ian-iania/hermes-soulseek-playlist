@@ -51,7 +51,7 @@ class EstadoTests(unittest.TestCase):
             k = state['indicadores']
             self.assertEqual((k['total'], k['prontas'], k['baixando'], k['na_fila'], k['fila_parada']), (10, 1, 1, 2, 1))
             self.assertEqual((k['procurando'], k['voltaram_fila'], k['aguardando_rebusca']), (1, 1, 1))
-            self.assertEqual((k['nao_encontradas'], k['revisao'], k['puladas']), (2, 1, 1))
+            self.assertEqual((k['nao_encontradas'], k['revisao'], k['puladas'], k['ja_tenho']), (2, 1, 0, 1))
             self.assertEqual(sum(s['valor'] for s in state['segmentos']), 10)
             self.assertEqual(state['proxima_rebusca'], NOW + 60)
             self.assertEqual(state['situacao'], 'nao_iniciada')
@@ -768,6 +768,111 @@ class PaginaTests(unittest.TestCase):
         html = (Path(__file__).parent / 'painel' / 'index.html').read_text(encoding='utf-8')
         for text in ('id="dlg-iniciar"', 'Nada foi baixado ainda', 'perguntarIniciar(r)', 'falta iniciar os downloads',
                      'ainda não começou a baixar'):
+            self.assertIn(text, html)
+
+
+class BibliotecaValidator:
+    """Aceita qualquer arquivo cujo caminho não tenha "192"; os testes do módulo cobrem as regras."""
+
+    def validate(self, path, candidate, track):
+        if '192' in str(path):
+            raise ValueError('MP3 não é MPEG1 Layer3 CBR320 em todos os frames')
+        return {'format': candidate['format']}
+
+    def probe(self, path):
+        return {'streams': [{'codec_type': 'audio', 'codec_name': 'mp3', 'bit_rate': '192000'}]}
+
+
+class BibliotecaServerTests(ServerFixture, unittest.TestCase):
+    """Já tenho no computador: importar confere, o painel mostra o caminho e o Finder abre o arquivo."""
+
+    def setUp(self):
+        super().setUp()
+        self.music = self.base / 'Musicas'
+        (self.music / 'Underworld').mkdir(parents=True)
+        self.arquivo = self.music / 'Underworld' / 'Underworld - Beautiful Burnout.flac'
+        self.arquivo.write_bytes(b'x' * 10)
+        (self.music / '192').mkdir()
+        (self.music / '192' / 'Massive Attack - Teardrop.mp3').write_bytes(b'x' * 10)
+        self.revealed = []
+        self.painel.biblioteca_path = self.base / 'biblioteca.json'
+        self.painel.biblioteca_validator = BibliotecaValidator()
+        self.painel.revealer = self.revealed.append
+        painel.biblioteca_local.save_config({'ativo': True, 'pastas': [str(self.music)]}, self.painel.biblioteca_path)
+        test = self
+
+        def importer(base, link, destino):
+            root = Path(base) / 'Importada'
+            (root / 'app').mkdir(parents=True)
+            tracks = [{'position': 1, 'spotify_id': 's1', 'title': 'Beautiful Burnout', 'artists': [{'name': 'Underworld'}],
+                       'artists_display': 'Underworld', 'duration_ms': 489000},
+                      {'position': 2, 'spotify_id': 's2', 'title': 'Teardrop', 'artists': [{'name': 'Massive Attack'}],
+                       'artists_display': 'Massive Attack', 'duration_ms': 330000},
+                      {'position': 3, 'spotify_id': 's3', 'title': 'Nada Igual', 'artists': [{'name': 'Ninguém'}],
+                       'artists_display': 'Ninguém', 'duration_ms': 200000}]
+            (root / 'playlist.json').write_text(json.dumps({'playlist_name': 'Importada', 'tracks': tracks}))
+            (root / 'criterios_busca.json').write_text(json.dumps({'output_dir': str(Path(base) / 'Entrega')}))
+            test.imported.append(link)
+            return {'pasta': 'Importada', 'faixas': 3}
+        self.painel.importer = importer
+
+    def test_import_checks_the_computer_and_the_panel_shows_the_path(self):
+        status, result = self.call('POST', '/api/importar', {'link': 'L', 'destino': str(self.base)})
+        self.assertEqual(status, 200)
+        b = result['biblioteca']
+        self.assertEqual((b['ja_tenho'], b['qualidade_menor'], b['conferidas']), (1, 1, 3))
+        self.assertEqual(b['mensagem'], '1 faixa já está no seu computador e não será baixada; 1 está no computador só em qualidade menor e será baixada.')
+        faixas = {f['posicao']: f for f in self.call('GET', '/api/playlist?pasta=Importada')[1]['faixas']}
+        self.assertEqual((faixas[1]['grupo'], faixas[1]['rotulo']), ('ja_tenho', 'Já tenho no computador'))
+        self.assertEqual((faixas[1]['arquivo_local'], faixas[1]['formato_local']), (str(self.arquivo), 'FLAC'))
+        self.assertEqual(faixas[2]['grupo'], 'procurando')
+        self.assertEqual(faixas[2]['qualidade_menor_local']['motivo'], 'MP3 192 kbps')
+        self.assertIsNone(faixas[3]['arquivo_local'])
+        state = self.call('GET', '/api/playlist?pasta=Importada')[1]
+        self.assertEqual((state['indicadores']['ja_tenho'], state['biblioteca_conferida']['ja_tenho']), (1, 1))
+        self.assertTrue(painel_estado.has_work(self.base / 'Importada'))   # as outras duas ainda vão ser buscadas
+
+    def test_reveal_only_the_recorded_file_and_download_anyway(self):
+        self.call('POST', '/api/importar', {'link': 'L', 'destino': str(self.base)})
+        self.assertEqual(self.call('POST', '/api/mostrar-arquivo', {'pasta': 'Importada', 'posicao': 1})[0], 200)
+        self.assertEqual(self.revealed, [self.arquivo])
+        self.assertEqual(self.call('POST', '/api/mostrar-arquivo', {'pasta': 'Importada', 'posicao': 3})[0], 404)
+        self.assertEqual(self.call('POST', '/api/mostrar-arquivo', {'pasta': 'Importada', 'posicao': '/etc/passwd'})[0], 400)
+        self.assertEqual(self.call('POST', '/api/baixar-mesmo-assim', {'pasta': 'Importada', 'posicao': 1})[0], 200)
+        faixa = self.call('GET', '/api/playlist?pasta=Importada')[1]['faixas'][0]
+        self.assertEqual((faixa['grupo'], faixa['arquivo_local'], faixa['baixar_mesmo_assim']), ('procurando', None, True))
+        status, result = self.call('POST', '/api/conferir-biblioteca', {'pasta': 'Importada'})
+        self.assertEqual((status, result['ja_tenho']), (200, 0))   # não volta a marcar
+
+    def test_manual_check_finds_files_added_later(self):
+        self.call('POST', '/api/importar', {'link': 'L', 'destino': str(self.base)})
+        (self.music / 'Ninguém - Nada Igual.wav').write_bytes(b'x' * 10)
+        status, result = self.call('POST', '/api/conferir-biblioteca', {'pasta': 'Importada'})
+        self.assertEqual((status, result['ja_tenho']), (200, 2))   # a 1 é reconferida e continua lá
+
+    def test_folders_can_be_added_removed_and_the_check_turned_off(self):
+        extra = self.base / 'HD Externo'
+        extra.mkdir()
+        status, result = self.call('POST', '/api/biblioteca', {'acao': 'adicionar', 'caminho': str(extra)})
+        self.assertEqual((status, result['pastas']), (200, [str(self.music), str(extra)]))
+        self.assertEqual(self.call('POST', '/api/biblioteca', {'acao': 'adicionar', 'caminho': 'relativa'})[0], 400)
+        self.assertEqual(self.call('POST', '/api/biblioteca', {'acao': 'remover', 'caminho': str(extra)})[1]['pastas'], [str(self.music)])
+        self.call('POST', '/api/biblioteca', {'acao': 'ativo', 'ativo': False})
+        self.assertFalse(self.call('GET', '/api/estado')[1]['biblioteca']['ativo'])
+        status, result = self.call('POST', '/api/importar', {'link': 'L', 'destino': str(self.base)})
+        self.assertEqual(result['biblioteca'], {'ativo': False, 'conferidas': 0, 'ja_tenho': 0, 'qualidade_menor': 0,
+                                                'voltaram_para_busca': 0, 'mensagem': ''})
+
+    def test_folder_picker_for_the_library_has_its_own_prompt(self):
+        asked = []
+        self.painel.chooser = lambda initial, **kw: asked.append(kw) or '/Users/x/Musicas'
+        self.assertEqual(self.call('POST', '/api/escolher-pasta', {'para': 'biblioteca'})[1]['caminho'], '/Users/x/Musicas')
+        self.assertEqual(asked, [{'prompt': 'Escolha uma pasta com as suas músicas'}])
+
+    def test_page_has_the_library_dialog_filter_and_buttons(self):
+        html = (Path(__file__).parent / 'painel' / 'index.html').read_text(encoding='utf-8')
+        for text in ('id="dlg-biblioteca"', "'Já no computador'", 'Mostrar no Finder', 'Copiar caminho', 'Baixar mesmo assim',
+                     'Conferir no computador', '/api/mostrar-arquivo', '/api/baixar-mesmo-assim', '/api/conferir-biblioteca'):
             self.assertIn(text, html)
 
 

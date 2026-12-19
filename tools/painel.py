@@ -27,6 +27,7 @@ for candidate in (HERE / 'canonical-app', HERE.parent / 'app'):
         break
 
 import atualizar_lista  # noqa: E402
+import biblioteca_local  # noqa: E402
 import atualizar_regras  # noqa: E402
 import compartilhamento  # noqa: E402
 import edicoes  # noqa: E402
@@ -314,9 +315,9 @@ class Worker(threading.Thread):
             process.terminate()  # o runner trata SIGTERM e grava o estado antes de sair
 
 
-def choose_folder(initial=None, run=subprocess.run):
+def choose_folder(initial=None, run=subprocess.run, prompt='Escolha onde salvar as faixas prontas'):
     """Seletor de pasta nativo do macOS (tem o botão Nova Pasta). None se cancelado."""
-    prompt = 'Escolha onde salvar as faixas prontas'
+    prompt = prompt.replace('"', "'")
     # Dentro do System Events o diálogo abre na frente do navegador (sem isso ele pode ficar escondido atrás).
     script = ['-e', 'tell application "System Events"', '-e', 'activate']
     if initial and Path(initial).is_dir():
@@ -337,10 +338,17 @@ def choose_folder(initial=None, run=subprocess.run):
     return result.stdout.strip().rstrip('/') or None
 
 
+def reveal_in_finder(path, run=subprocess.run):
+    """Abre o Finder com o arquivo selecionado (não abre nem toca o arquivo)."""
+    run(['open', '-R', str(path)], check=False)
+
+
 class Painel:
     def __init__(self, base, worker, port=PORT, chooser=choose_folder, opener=None, importer=None, conta=None,
-                 catalogos_path=None, catalogos_opener=None, lista_fetch=None, shares_config=None):
+                 catalogos_path=None, catalogos_opener=None, lista_fetch=None, shares_config=None,
+                 biblioteca_path=None, biblioteca_validator=None, revealer=reveal_in_finder):
         self.base, self.worker, self.port = Path(base).expanduser(), worker, port
+        self.biblioteca_path, self.biblioteca_validator, self.revealer = biblioteca_path, biblioteca_validator, revealer
         self.shares_config = shares_config
         self.lista_fetch = lista_fetch   # leitura da playlist na fonte (os testes trocam por uma falsa)
         self.catalogos_path, self.catalogos_opener = catalogos_path, catalogos_opener
@@ -375,9 +383,31 @@ class Painel:
         catalogos = {'discogs': bool(config['discogs_token']), 'discogs_usuario': config.get('discogs_usuario')}
         return {'base': str(self.base), 'destino_padrao': self.destino_padrao(), 'slskd': slskd,
                 'compartilhamento': self.compartilhamento(), 'playlists': summaries, 'agora': now(), 'icones_fonte': icones,
-                'catalogos': catalogos,
+                'catalogos': catalogos, 'biblioteca': self.biblioteca(),
                 'worker': {'atual': current, 'ultimo_ciclo': self.worker.last_cycle if self.worker else None,
                            'ultimo_erro': self.worker.last_error if self.worker else None}}
+
+    def biblioteca(self):
+        """Pastas conferidas para "já tenho no computador"."""
+        config = biblioteca_local.load_config(self.biblioteca_path)
+        return {'ativo': config['ativo'], 'pastas': config['pastas'],
+                'pastas_playlists': biblioteca_local.playlist_folders(self.base)}
+
+    def conferir_biblioteca(self, root, positions=None):
+        """Confere a playlist com o computador. Nunca derruba a importação: em caso de erro, devolve o erro."""
+        try:
+            result = biblioteca_local.check(root, base=self.base, config_path=self.biblioteca_path,
+                                            validator=self.biblioteca_validator, positions=positions)
+        except RuntimeError:
+            return {'ativo': True, 'erro': 'A playlist está numa rodada de downloads agora; confira de novo daqui a pouco.'}
+        except Exception as exc:
+            log(f'{Path(root).name}: conferir no computador falhou: {type(exc).__name__}: {exc}')
+            return {'ativo': True, 'erro': 'Não consegui conferir o computador (' + type(exc).__name__ + ').'}
+        result['mensagem'] = biblioteca_local.describe(result)
+        if result['ja_tenho'] or result['voltaram_para_busca'] or result['qualidade_menor']:
+            log(f"{Path(root).name}: no computador {result['ja_tenho']}, qualidade menor {result['qualidade_menor']}, "
+                f"voltaram {result['voltaram_para_busca']} ({result['arquivos_no_computador']} arquivos vistos)")
+        return result
 
     def compartilhamento(self):
         resumo = {'ativo': compartilhamento.carregar(self.base)['ativo'], 'pastas': []}
@@ -420,6 +450,9 @@ class Painel:
                         'mensagem': f'Esta playlist já está no painel (pasta "{existing}"). Nada foi importado.'}
             destino = str(body.get('destino') or '').strip()
             result = self.importer(self.base, body.get('link'), destino)
+            pasta = result.get('pasta') if isinstance(result, dict) else None
+            if pasta and painel_estado.is_playlist(self.base / pasta):   # já tenho alguma no computador?
+                result['biblioteca'] = self.conferir_biblioteca(self.base / pasta)
             if self.worker:
                 self.worker.wake.set()   # compartilha a pasta nova no próximo ciclo
             return result
@@ -457,8 +490,17 @@ class Painel:
         if path == '/api/catalogos':
             return self.catalogos(body)
         if path == '/api/escolher-pasta':
-            chosen = self.chooser(body.get('inicial') or str(Path.home() / 'Music'))
+            initial = body.get('inicial') or str(Path.home() / 'Music')
+            if body.get('para') == 'biblioteca':
+                chosen = self.chooser(initial, prompt='Escolha uma pasta com as suas músicas')
+            else:
+                chosen = self.chooser(initial)
             return {'caminho': chosen, 'cancelado': chosen is None}
+        if path == '/api/biblioteca':
+            action = body.get('acao')
+            biblioteca_local.change_config(action, body.get('ativo') if action == 'ativo' else body.get('caminho'),
+                                           self.biblioteca_path)
+            return {'ok': True, **self.biblioteca()}
         root = self.root(body.get('pasta'))
         if path == '/api/iniciar':
             criteria_path = root / 'criterios_busca.json'
@@ -483,9 +525,30 @@ class Painel:
         elif path == '/api/atualizar-lista':
             result = atualizar_lista.update(root, fetch=self.lista_fetch,
                                             api=self.worker.api() if self.worker else None)
+            if result.get('novas') or result.get('voltaram'):   # as que entraram: já tenho no computador?
+                result['biblioteca'] = self.conferir_biblioteca(root)
             if self.worker:
                 self.worker.wake.set()
             return dict(result, ok=True)
+        elif path == '/api/conferir-biblioteca':
+            result = self.conferir_biblioteca(root)
+            if result.get('erro'):
+                raise ValueError(result['erro'])
+            if self.worker:
+                self.worker.wake.set()
+            return dict(result, ok=True)
+        elif path in ('/api/mostrar-arquivo', '/api/baixar-mesmo-assim'):
+            position = body.get('posicao')
+            if not isinstance(position, int) or isinstance(position, bool) or position < 1:
+                raise ValueError('posicao inválida')
+            if path == '/api/mostrar-arquivo':
+                # Só o caminho que o próprio app gravou para esta faixa; o navegador nunca escolhe o arquivo.
+                self.revealer(biblioteca_local.local_path(root, position))
+                return {'ok': True}
+            result = biblioteca_local.download_anyway(root, position)
+            if self.worker:
+                self.worker.wake.set()   # a faixa volta para a busca no próximo ciclo
+            return result
         elif path == '/api/excluir-playlist-previa':
             return dict(excluir_playlist.plan(self.base, root), ok=True)
         elif path == '/api/excluir-playlist':

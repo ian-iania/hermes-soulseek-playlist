@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 1.4.0
+
+- **Já tenho no computador**: ao importar uma playlist (e ao atualizar a lista), o app confere cada faixa com as músicas do Mac antes de qualquer download. Olha a pasta **Música**, as pastas que você acrescentar no novo botão **Biblioteca** (por exemplo, um HD externo) e as pastas de entrega das suas playlists. As faixas achadas aparecem como **Já tenho no computador**, com o formato e o caminho do arquivo, e não são baixadas.
+- As regras são as mesmas do Soulseek: mesmo título e versão no nome do arquivo (também "03 Título" dentro de Artista/Álbum, como no Apple Music), artista no nome ou na pasta, duração medida no áudio e qualidade conferida no arquivo (sem perda ou MP3 320 em todos os quadros). Cópia em qualidade menor (MP3 abaixo de 320, AAC) não conta: a faixa é baixada e o painel avisa "no computador só em MP3 192 kbps".
+- Em cada faixa: **Mostrar no Finder**, **Copiar caminho** e **Baixar mesmo assim** (a faixa volta para a busca e não é marcada de novo). Em cada playlist: **Conferir no computador**, para quando você acrescentar músicas depois. Novo filtro e nova cor "Já no computador" na barra de progresso.
+- O app só lê essas pastas: nunca move, renomeia nem apaga arquivos seus. Faixas prontas, em andamento ou excluídas não são tocadas.
+
 ## 1.3.0
 
 - **Disjuntor da conexão**: se a conta Soulseek fica 10 minutos seguidos sem conectar (servidor que fecha a conexão, bloqueio de IP, rede ruim), o app desliga o slskd, que sozinho ficaria tentando sem parar, e só tenta de novo depois de 30 min, 1 h, 2 h e 4 h (uma tentativa por vez). O topo mostra "tentativas em pausa até HH:MM" e o botão **Tentar agora**. Isso evita agravar um bloqueio temporário do servidor.

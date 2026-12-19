@@ -10,14 +10,14 @@
   color-scheme: light;
   --bg: #f6f6f4; --surface: #ffffff; --line: #e4e4e0; --text: #191919; --muted: #666666;
   --accent: #257de0; --accent-ink: #ffffff; --help: #7a4fe0;
-  --good: #0aac23; --progress: #257de0; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d; --skip: #b5b5b0;
+  --good: #0aac23; --have: #12a4a0; --progress: #257de0; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d; --skip: #b5b5b0;
   --warn-bg: #fff6df; --warn-ink: #6b4a00; --err-bg: #fdecec; --err-ink: #8a1f1f;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
     --bg: #111111; --surface: #191919; --line: #2c2c2c; --text: #efefef; --muted: #9c9c9c;
-    --accent: #338ced; --progress: #338ced; --skip: #5a5a5a; --help: #8c68ee;
+    --accent: #338ced; --have: #2bbab5; --progress: #338ced; --skip: #5a5a5a; --help: #8c68ee;
     --warn-bg: #3a2f10; --warn-ink: #f3d68a; --err-bg: #3a1717; --err-ink: #f2b0b0;
   }
 }
@@ -97,6 +97,10 @@ td .video a { color: inherit; }
 td.acoes-faixa { white-space: nowrap; text-align: right; }
 td.acoes-faixa button { margin-left: 4px; }
 button.perigo { color: var(--critical); }
+.local { margin-top: 3px; font-size: 12px; color: var(--muted); }
+.local code { font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); word-break: break-all; user-select: all; }
+.local.menor { color: var(--warn-ink); }
+#bib-lista li { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 3px 0; word-break: break-all; }
 button.perigo.primary { background: var(--critical); border-color: var(--critical); color: #fff; }
 .original { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; margin-top: 8px; }
 .original .rot { color: var(--muted); }
@@ -113,6 +117,7 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
   <span class="pill" id="worker" hidden></span>
   <span class="spacer"></span>
   <a class="ajuda-link" href="https://github.com/ian-iania/hermes-soulseek-playlist/blob/main/docs/PROBLEMAS.md" target="_blank" rel="noopener noreferrer">Problemas?</a>
+  <button id="biblioteca" title="Pastas onde o app procura as músicas que você já tem, para não baixar de novo">Biblioteca</button>
   <button id="catalogos" title="Nomes oficiais no Deezer, MusicBrainz e Discogs">Catálogos</button>
   <button id="compartilhar" title="Pastas que o app compartilha na rede Soulseek">Compartilhamento</button>
   <button id="conta">Conta Soulseek</button>
@@ -247,6 +252,22 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
   </form>
 </dialog>
 
+<dialog id="dlg-biblioteca">
+  <form method="dialog" id="form-biblioteca">
+    <h3 style="margin:0 0 6px">Músicas que você já tem</h3>
+    <div class="ajuda">Quando uma playlist entra (ou a lista é atualizada), o app procura cada faixa nestas pastas. Se achar a mesma faixa, ela aparece como <strong>Já tenho no computador</strong>, com o caminho do arquivo, e não é baixada de novo. As regras são as mesmas usadas no Soulseek: mesmo título e versão no nome do arquivo, artista no nome ou na pasta, duração conferida no áudio e qualidade conferida no arquivo (sem perda ou MP3 320). Arquivo em qualidade menor não conta: a faixa é baixada e o painel avisa. O app só lê estas pastas; nunca move nem apaga nada nelas.</div>
+    <label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="bib-ativo" style="width:auto"> <span>Conferir o computador antes de baixar (recomendado)</span></label>
+    <div class="ajuda">Pastas conferidas:</div>
+    <ul id="bib-lista" style="margin:6px 0 6px;padding-left:0;list-style:none"></ul>
+    <button type="button" id="bib-adicionar">+ Adicionar pasta…</button>
+    <div class="ajuda" id="bib-playlists" style="margin-top:10px"></div>
+    <div id="msg-bib"></div>
+    <div class="acoes" style="justify-content:flex-end">
+      <button type="button" id="bib-fechar">Fechar</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlg-compartilhar">
   <form method="dialog" id="form-compartilhar">
     <h3 style="margin:0 0 6px">Compartilhamento na rede Soulseek</h3>
@@ -305,13 +326,13 @@ document.querySelectorAll('h1,strong').forEach(n => { n.textContent = n.textCont
 document.title = document.title.replace('{{NOME}}', 'Garimpo Digital');
 
 'use strict';
-const SEG_COLOR = { pronta: 'var(--good)', andamento: 'var(--progress)', aguardando_rebusca: 'var(--warning)',
+const SEG_COLOR = { pronta: 'var(--good)', ja_tenho: 'var(--have)', andamento: 'var(--progress)', aguardando_rebusca: 'var(--warning)',
   revisao: 'var(--serious)', nao_encontrada: 'var(--critical)', pulada: 'var(--skip)' };
 const GROUP = {
   pronta: ['pronta', '✓'], baixando: ['andamento', '↓'], na_fila: ['andamento', '…'], fila_parada: ['andamento', '⏸'],
   procurando: ['andamento', '⌕'], aguardando_rebusca: ['aguardando_rebusca', '↻'], nao_encontrada: ['nao_encontrada', '✕'],
-  revisao: ['revisao', '!'], pulada: ['pulada', '–'], erro: ['nao_encontrada', '✕'] };
-const FILTERS = [['todas', 'Todas'], ['pronta', 'Prontas'], ['andamento', 'Em andamento'],
+  revisao: ['revisao', '!'], pulada: ['pulada', '–'], ja_tenho: ['ja_tenho', '⌂'], erro: ['nao_encontrada', '✕'] };
+const FILTERS = [['todas', 'Todas'], ['pronta', 'Prontas'], ['ja_tenho', 'Já no computador'], ['andamento', 'Em andamento'],
   ['aguardando_rebusca', 'Aguardando nova busca'], ['nao_encontrada', 'Não encontradas'], ['revisao', 'Revisar'], ['pulada', 'Puladas']];
 const SITUACAO = { baixando_agora: 'Baixando agora', ativa: 'Ativa', pausada: 'Pausada', nao_iniciada: 'Não iniciada' };
 let estado = null, selecionada = null, detalhe = null, filtro = 'todas', busca = '';
@@ -428,7 +449,9 @@ async function atualizarLista(pasta, confirmar) {
     '• Faixas que saíram e ainda não foram baixadas deixam de ser buscadas.\n' +
     '• Um backup é guardado dentro da pasta da playlist.\n\n' +
     'Se uma rodada estiver em andamento, clique em Pausar antes.')) return;
-  try { const r = await api('/api/atualizar-lista', { pasta }); aviso(resumoAtualizacao(r)); ultimaChave = ''; await atualizar(); }
+  try { const r = await api('/api/atualizar-lista', { pasta });
+    aviso(resumoAtualizacao(r) + (r.biblioteca && r.biblioteca.mensagem && r.biblioteca.ja_tenho ? ' ' + r.biblioteca.mensagem : ''));
+    ultimaChave = ''; await atualizar(); }
   catch (e) { alert(e.message); }
 }
 
@@ -449,6 +472,9 @@ function desenharDetalhe() {
   botoes.push(el('button', { title: 'Lê a playlist na fonte e acrescenta as faixas novas, sem tocar nas que já estão prontas',
     onclick: () => atualizarLista(pasta, true) }, 'Atualizar lista'));
   botoes.push(el('button', { onclick: () => acao('/api/abrir', { pasta, alvo: 'destino' }) }, 'Abrir pasta das prontas'));
+  if (estado.biblioteca && estado.biblioteca.ativo) botoes.push(el('button', {
+    title: 'Procura de novo no seu computador as faixas que ainda faltam (veja as pastas em "Biblioteca", no topo)',
+    onclick: ev => conferirComputador(ev, pasta) }, 'Conferir no computador'));
   if (!d.regras_novas) botoes.push(el('button', { title: 'Sem perda + MP3 320, buscas de reserva e nomes de catálogo',
     onclick: () => acao('/api/atualizar-regras', { pasta },
       'Atualizar esta playlist para as regras novas?\n\n' +
@@ -472,6 +498,11 @@ function desenharDetalhe() {
   if (d.indisponiveis) avisos.push(el('div', { class: 'aviso' }, d.indisponiveis === 1
     ? '1 vídeo da playlist está indisponível no YouTube (removido ou bloqueado aqui) e ficou de fora.'
     : `${d.indisponiveis} vídeos da playlist estão indisponíveis no YouTube (removidos ou bloqueados aqui) e ficaram de fora.`));
+  if (k.ja_tenho) avisos.push(el('div', { class: 'aviso' }, `${k.ja_tenho} faixa(s) já estão no seu computador e não serão baixadas de novo. ` +
+    'Use o filtro "Já no computador" para ver onde está cada arquivo. ',
+    el('button', { type: 'button', class: 'mais-ajuda', onclick: () => { filtro = 'ja_tenho'; desenharDetalhe(); } }, 'Ver quais')));
+  const menores = d.faixas.filter(f => f.qualidade_menor_local && f.grupo !== 'ja_tenho').length;
+  if (menores) avisos.push(el('div', { class: 'aviso' }, `${menores} faixa(s) estão no computador só em qualidade menor (abaixo de MP3 320 ou com perda) e serão baixadas na qualidade certa.`));
   const comPalpite = d.faixas.filter(f => f.palpite).length;
   if (k.revisao) avisos.push(el('div', { class: 'aviso' }, `${k.revisao} faixa(s) em "Revisar": não serão buscadas até você editar o artista e o título, ou excluir as que não são música.` +
     (comPalpite ? ` Para ${comPalpite} delas os catálogos têm um palpite: confira e clique em "Usar palpite".` : '')));
@@ -516,6 +547,9 @@ function desenharDetalhe() {
     el('div', { class: 'destino' }, 'Faixas prontas em: ' + d.destino),
     ...(d.lista_verificada_em ? [el('div', { class: 'destino' }, 'Lista conferida com a fonte em ' + dataHora(d.lista_verificada_em) +
       (d.ultima_atualizacao_lista ? ' · última mudança: ' + resumoAtualizacao(d.ultima_atualizacao_lista).replace(/^Lista atualizada: /, '') : ''))] : []),
+    ...(d.biblioteca_conferida ? [el('div', { class: 'destino' }, 'Conferida com o computador em ' + dataHora(d.biblioteca_conferida.em) +
+      ` (${d.biblioteca_conferida.arquivos_no_computador} arquivos de música vistos` +
+      (d.biblioteca_conferida.varredura_completa === false ? ', varredura interrompida pelo limite' : '') + ')')] : []),
     ...avisos, el('div', { class: 'acoes' }, ...botoes), tiles, barra, legenda, filtros, el('div', { id: 'tabela' }));
   desenharTabela();
 }
@@ -556,14 +590,46 @@ function desenharTabela() {
       el('td', { class: 'num' }, f.duracao || ''),
       el('td', { class: 'st' }, el('span', { class: 'status' }, dot(SEG_COLOR[seg]), el('span', { 'aria-hidden': 'true' }, icone), f.rotulo),
         f.tentativas_rebusca ? el('span', { class: 'volta', title: 'Vezes que voltou para a busca' }, '↻ ' + f.tentativas_rebusca) : null),
-      el('td', { class: 'det' }, detalheFaixa(f)),
+      el('td', { class: 'det' }, detalheFaixa(f), blocoLocal(f)),
       el('td', { class: 'acoes-faixa' },
+        f.arquivo_local ? el('button', { class: 'small', title: 'Abre o Finder com o arquivo selecionado', onclick: () => mostrarArquivo(f) }, 'Mostrar no Finder') : null,
+        f.arquivo_local ? el('button', { class: 'small', title: 'Copia o caminho do arquivo', onclick: () => copiarCaminho(f.arquivo_local) }, 'Copiar caminho') : null,
+        f.arquivo_local ? el('button', { class: 'small', title: 'Ignora o arquivo do computador e baixa pelo Soulseek', onclick: () => baixarMesmoAssim(f) }, 'Baixar mesmo assim') : null,
         f.pode_rebuscar ? el('button', { class: 'small', onclick: () => acao('/api/rebuscar', { pasta: detalhe.pasta, posicoes: [f.posicao] }) }, 'Rebuscar') : null,
         f.pode_editar ? el('button', { class: 'small', onclick: () => abrirEditar(f) }, 'Editar') : null,
         f.pode_excluir ? el('button', { class: 'small perigo', onclick: () => abrirExcluir(f) }, 'Excluir') : null));
   }));
   alvo.replaceChildren(linhas.length ? el('table', {}, el('thead', {}, el('tr', {}, ...['#', 'Faixa', 'Duração', 'Status', 'Detalhe', ''].map(h => el('th', {}, h)))), tbody)
     : el('div', { class: 'vazio' }, 'Nenhuma faixa neste filtro.'));
+}
+
+function blocoLocal(f) {
+  if (f.arquivo_local) return el('div', { class: 'local' }, (f.formato_local ? f.formato_local + ' em ' : 'Em ') , el('code', { title: f.arquivo_local }, f.arquivo_local),
+    f.copias_locais > 1 ? ` (+${f.copias_locais - 1} cópia(s) em outro lugar)` : '');
+  if (f.qualidade_menor_local && f.grupo !== 'pronta') return el('div', { class: 'local menor' },
+    'No computador só em ' + f.qualidade_menor_local.motivo + ': ', el('code', {}, f.qualidade_menor_local.caminho));
+  return null;
+}
+async function mostrarArquivo(f) {
+  try { await api('/api/mostrar-arquivo', { pasta: detalhe.pasta, posicao: f.posicao }); }
+  catch (e) { alert(e.message); }
+}
+async function copiarCaminho(caminho) {
+  try { await navigator.clipboard.writeText(caminho); aviso('Caminho copiado.'); }
+  catch (e) { prompt('Copie o caminho:', caminho); }
+}
+async function baixarMesmoAssim(f) {
+  if (!confirm('Baixar "' + f.titulo + '" pelo Soulseek mesmo já tendo no computador?\n\n' +
+    'O arquivo do computador não é tocado. A faixa volta para a busca e o app não a marca de novo como "já tenho".')) return;
+  try { await api('/api/baixar-mesmo-assim', { pasta: detalhe.pasta, posicao: f.posicao }); aviso('A faixa voltou para a busca.'); ultimaChave = ''; await atualizar(); }
+  catch (e) { alert(e.message); }
+}
+async function conferirComputador(ev, pasta) {
+  const botao = ev && ev.target;
+  if (botao) { botao.disabled = true; botao.textContent = 'Conferindo…'; }
+  try { const r = await api('/api/conferir-biblioteca', { pasta }); aviso(r.mensagem || 'Conferência feita.'); ultimaChave = ''; await atualizar(); }
+  catch (e) { alert(e.message); }
+  finally { if (botao) { botao.disabled = false; botao.textContent = 'Conferir no computador'; } }
 }
 
 function duracaoTexto(ms) {
@@ -634,7 +700,8 @@ document.getElementById('importar').onclick = async () => {
   if (!link || !destino) { msg.replaceChildren(el('div', { class: 'aviso erro' }, 'Informe o link e a pasta.')); return; }
   const botao = document.getElementById('importar');
   const fonte = detectarFonte(link);
-  botao.disabled = true; msg.replaceChildren(el('div', { class: 'ajuda' }, 'Lendo a playlist' + (fonte ? ' no ' + FONTE_NOME[fonte] : '') + '…'));
+  botao.disabled = true; msg.replaceChildren(el('div', { class: 'ajuda' }, 'Lendo a playlist' + (fonte ? ' no ' + FONTE_NOME[fonte] : '') +
+    (estado && estado.biblioteca && estado.biblioteca.ativo ? ' e conferindo o que você já tem no computador…' : '…')));
   try {
     const r = await api('/api/importar', { link, destino });
     if (r.ok === false && r.existente) {
@@ -688,8 +755,10 @@ document.addEventListener('click', ev => { const b = ev.target.closest && ev.tar
 const dlgIniciar = document.getElementById('dlg-iniciar');
 function perguntarIniciar(r) {
   document.getElementById('iniciar-nome').textContent = r.nome || r.pasta;
+  const b = r.biblioteca || {};
   document.getElementById('iniciar-resumo').textContent = `${r.faixas} faixa(s) na lista` +
-    (r.cortada ? ` (a playlist tem ${r.total_publico}; só as 100 primeiras são lidas)` : '') + '.';
+    (r.cortada ? ` (a playlist tem ${r.total_publico}; só as 100 primeiras são lidas)` : '') + '.' +
+    (b.erro ? ' ' + b.erro : b.mensagem ? ' ' + b.mensagem : '');
   document.getElementById('iniciar-agora').onclick = async () => {
     dlgIniciar.close();
     await acao('/api/iniciar', { pasta: r.pasta });
@@ -851,6 +920,34 @@ async function reconectar(ev) {
   try { await api('/api/reconectar', {}); setTimeout(atualizar, 8000); }
   catch (e) { if (botao) { botao.disabled = false; botao.textContent = 'Reconectar'; botao.title = e.message; } }
 }
+
+const dlgBib = document.getElementById('dlg-biblioteca'), msgBib = document.getElementById('msg-bib');
+function desenharBiblioteca() {
+  const b = (estado && estado.biblioteca) || { ativo: true, pastas: [], pastas_playlists: [] };
+  document.getElementById('bib-ativo').checked = b.ativo;
+  document.getElementById('bib-lista').replaceChildren(...(b.pastas.length ? b.pastas.map(p => el('li', {}, el('code', {}, p),
+    el('button', { type: 'button', class: 'small perigo', onclick: () => mudarBiblioteca({ acao: 'remover', caminho: p }) }, 'Remover')))
+    : [el('li', { class: 'ajuda' }, 'Nenhuma pasta. Adicione a pasta onde ficam as suas músicas.')]));
+  document.getElementById('bib-playlists').textContent = b.pastas_playlists.length
+    ? 'Sempre conferidas também: as pastas de entrega das suas playlists (' + b.pastas_playlists.length + ').' : '';
+}
+async function mudarBiblioteca(corpo) {
+  try { const r = await api('/api/biblioteca', corpo); estado.biblioteca = r; desenharBiblioteca(); msgBib.replaceChildren(); ultimaChave = ''; }
+  catch (e) { msgBib.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); }
+}
+document.getElementById('biblioteca').onclick = () => { msgBib.replaceChildren(); desenharBiblioteca(); dlgBib.showModal(); };
+document.getElementById('bib-fechar').onclick = () => { dlgBib.close(); atualizar(); };
+document.getElementById('bib-ativo').onchange = ev => mudarBiblioteca({ acao: 'ativo', ativo: ev.target.checked });
+document.getElementById('bib-adicionar').onclick = async () => {
+  const botao = document.getElementById('bib-adicionar'); botao.disabled = true;
+  msgBib.replaceChildren(el('div', { class: 'ajuda' }, 'Abrindo o seletor de pastas do macOS… se não aparecer, procure a janela atrás do navegador.'));
+  try {
+    const r = await api('/api/escolher-pasta', { para: 'biblioteca' });
+    msgBib.replaceChildren();
+    if (r.caminho) await mudarBiblioteca({ acao: 'adicionar', caminho: r.caminho });
+  } catch (e) { msgBib.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); }
+  finally { botao.disabled = false; }
+};
 
 const dlgComp = document.getElementById('dlg-compartilhar'), msgComp = document.getElementById('msg-comp');
 function abrirCompartilhar() {
