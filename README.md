@@ -238,15 +238,15 @@ Versões fixadas: Python 3.12.16 ([python-build-standalone](https://github.com/a
 ### Testes
 
 ```bash
-(cd app && python3 -m unittest -q)                                          # 218 testes
-(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 50 testes
+(cd app && python3 -m unittest -q)                                          # 234 testes
+(cd tools && python3 -m unittest -q test_run_playlist_monitor test_painel)  # 58 testes
 ```
 
 Quatro testes usam o ffmpeg real (`SOULSEEK_FFMPEG`, a cópia em `~/.local/opt/soulseek-playlist`, o Homebrew ou o PATH). Os demais rodam sem rede e sem ffmpeg.
 
 ### Atualizar para uma versão nova
 
-Versão atual: **1.2.2** (veja o [CHANGELOG](CHANGELOG.md)).
+Versão atual: **1.3.0** (veja o [CHANGELOG](CHANGELOG.md)).
 
 Quem instalou pela linha única cola a **mesma linha** de novo no Terminal: ela baixa o código mais novo e troca o app (o antigo vai para `~/Music/Soulseek-Playlist/tools/.backup-<data>`); playlists, músicas, conta Soulseek e token do Discogs ficam como estão. Quem instalou pelo git roda `git pull` e `bash instalar.sh --atualizar --abrir`. Depois, o painel mostra **Atualizar para as regras novas** nas playlists antigas, que continuam com a cópia do código que receberam até o usuário pedir.
 

@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 1.3.0
+
+- **Disjuntor da conexão**: se a conta Soulseek fica 10 minutos seguidos sem conectar (servidor que fecha a conexão, bloqueio de IP, rede ruim), o app desliga o slskd, que sozinho ficaria tentando sem parar, e só tenta de novo depois de 30 min, 1 h, 2 h e 4 h (uma tentativa por vez). O topo mostra "tentativas em pausa até HH:MM" e o botão **Tentar agora**. Isso evita agravar um bloqueio temporário do servidor.
+
 ## 1.2.2
 
 - **Senha do Soulseek guardada**: ao salvar a conta, o app confere o login no Soulseek. Se a senha for recusada, volta sozinho para a conta anterior em vez de sobrescrever uma senha que funcionava; se for aceita, guarda também uma cópia no Keychain do Mac.

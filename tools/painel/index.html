@@ -353,12 +353,15 @@ async function api(path, body) {
 
 function desenharTopo() {
   const s = estado.slskd, pill = document.getElementById('slskd');
-  const [cor, texto] = s.senha_recusada ? ['var(--critical)', `O Soulseek recusou a senha de "${s.usuario}"`] : s.liberado ? ['var(--muted, #8a8a8a)', 'Soulseek liberado para outro programa'] : !s.online ? ['var(--critical)', 'slskd fora do ar: abra o slskd'] :
+  const emEspera = s.reconexao && s.reconexao.estado === 'espera';
+  const hora = emEspera ? new Date(s.reconexao.ate * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+  const [cor, texto] = s.senha_recusada ? ['var(--critical)', `O Soulseek recusou a senha de "${s.usuario}"`] : emEspera ? ['var(--warning)', `Soulseek recusou a conexão: tentativas em pausa até ${hora}`] : s.liberado ? ['var(--muted, #8a8a8a)', 'Soulseek liberado para outro programa'] : !s.online ? ['var(--critical)', 'slskd fora do ar: abra o slskd'] :
     !s.logado ? ['var(--warning)', !s.usuario ? 'Nenhuma conta Soulseek configurada' :
       (s.reconexao && s.reconexao.estado === 'tentando') ? `Reconectando "${s.usuario}" ao Soulseek…` :
       `Conta Soulseek "${s.usuario}" desconectada`] :
     ['var(--good)', 'Soulseek conectado' + (s.usuario ? ' como ' + s.usuario : '')];
   pill.replaceChildren(dot(cor), el('span', {}, texto));
+  if (emEspera) pill.append(el('button', { class: 'small', style: 'margin-left:6px', title: 'Tenta agora, sem esperar', onclick: reconectar }, 'Tentar agora'));
   if (s.liberado) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: reconectar }, 'Reconectar o app'));
   if (s.online && s.logado && estado.worker) pill.append(el('button', { class: 'small', style: 'margin-left:6px', title: 'Solta a conta Soulseek para você usar em outro programa', onclick: abrirLiberar }, 'Liberar'));
   if (s.senha_recusada) pill.append(el('button', { class: 'small', style: 'margin-left:6px', onclick: abrirConta }, 'Corrigir senha'));
@@ -473,7 +476,9 @@ function desenharDetalhe() {
   if (k.revisao) avisos.push(el('div', { class: 'aviso' }, `${k.revisao} faixa(s) em "Revisar": não serão buscadas até você editar o artista e o título, ou excluir as que não são música.` +
     (comPalpite ? ` Para ${comPalpite} delas os catálogos têm um palpite: confira e clique em "Usar palpite".` : '')));
   const rx = estado.slskd.reconexao;
-  if (d.situacao !== 'nao_iniciada' && !estado.slskd.logado && estado.slskd.online && rx && rx.estado === 'tentando')
+  if (d.situacao !== 'nao_iniciada' && !estado.slskd.logado && rx && rx.estado === 'espera')
+    avisos.push(el('div', { class: 'aviso' }, rx.mensagem + ' Se o SoulseekQt ou outro programa também não conecta, o bloqueio costuma ser do servidor ou da sua rede e passa sozinho. Para tentar já, clique em "Tentar agora" no topo (cada tentativa a mais pode alongar um bloqueio).'));
+  else if (d.situacao !== 'nao_iniciada' && !estado.slskd.logado && estado.slskd.online && rx && rx.estado === 'tentando')
     avisos.push(el('div', { class: 'aviso' }, 'O Soulseek caiu (por exemplo, porque o Mac dormiu). O app está reconectando sozinho com a conta salva; não precisa fazer nada.'));
   else if (d.situacao !== 'nao_iniciada' && !estado.slskd.logado && rx && rx.estado === 'pausada')
     avisos.push(el('div', { class: 'aviso erro' }, rx.mensagem + ' ', el('a', { href: 'https://github.com/ian-iania/hermes-soulseek-playlist/blob/main/docs/PROBLEMAS.md', target: '_blank', rel: 'noopener noreferrer' }, 'Mais ajuda')));

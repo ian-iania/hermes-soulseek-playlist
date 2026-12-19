@@ -51,6 +51,10 @@ Para usar o SoulseekQt e este app ao mesmo tempo, crie uma conta para cada um. P
 
 Outras causas, menos comuns: VPN, rede de empresa ou faculdade que bloqueia o Soulseek, ou Wi-Fi instável. Teste em outra rede (por exemplo, o roteador do celular).
 
+### "Soulseek recusou a conexão: tentativas em pausa até HH:MM"
+
+O servidor do Soulseek aceita a conexão e a fecha logo em seguida, ou a conta ficou 10 minutos seguidos sem conectar. Para não piorar um possível bloqueio temporário do servidor, o app desliga o slskd e tenta de novo sozinho depois de 30 min, 1 h, 2 h e 4 h (uma tentativa por vez). Se o SoulseekQt ou outro programa também não conecta na mesma rede, o problema não é do app: costuma ser bloqueio do servidor, do roteador ou do provedor e passa sozinho. Para testar outra rede, use o hotspot do celular. O botão **Tentar agora** tenta já; cada tentativa a mais pode alongar um bloqueio.
+
 ### "Conta Soulseek desconectada" desde o começo
 
 **Causa:** o nome de usuário já pertence a outra pessoa e a senha não confere, ou a senha foi digitada errada.
