@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 1.4.1
+
+- Correção: no macOS, as pastas atrás de um atalho (como `/var`, que aponta para `/private/var`) passavam a aparecer pelo caminho "resolvido". Agora o painel e o **Mostrar no Finder** usam o caminho como você o conhece. Isso fazia 5 testes falharem durante a instalação da 1.4.0 no Mac; o app funcionava, mas o instalador mostrava as falhas.
+
 ## 1.4.0
 
 - **Já tenho no computador**: ao importar uma playlist (e ao atualizar a lista), o app confere cada faixa com as músicas do Mac antes de qualquer download. Olha a pasta **Música**, as pastas que você acrescentar no novo botão **Biblioteca** (por exemplo, um HD externo) e as pastas de entrega das suas playlists. As faixas achadas aparecem como **Já tenho no computador**, com o formato e o caminho do arquivo, e não são baixadas.

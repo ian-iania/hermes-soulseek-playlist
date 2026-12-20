@@ -119,17 +119,20 @@ def playlist_folders(base):
 
 
 def folders_to_scan(base, config):
-    """Pastas da configuração + pastas de entrega, sem repetir pastas que já estão dentro de outra."""
-    candidates = []
+    """Pastas da configuração + pastas de entrega, sem repetir pastas que já estão dentro de outra.
+
+    Compara pelo caminho real (no macOS /var é um atalho para /private/var), mas devolve o
+    caminho como o usuário o conhece: é ele que aparece no painel e no "Mostrar no Finder"."""
+    unique = {}
     for text in list(config['pastas']) + playlist_folders(base):
-        folder = Path(text)
+        folder = Path(os.path.abspath(text))
         if folder.is_dir() and not folder.is_symlink():
-            candidates.append(folder.resolve())
-    result = []
-    for folder in sorted(set(candidates), key=lambda f: len(f.parts)):
-        if not any(folder == top or top in folder.parents for top in result):
-            result.append(folder)
-    return result
+            unique.setdefault(folder.resolve(), folder)
+    chosen = []
+    for real in sorted(unique, key=lambda f: len(f.parts)):
+        if not any(real == top or top in real.parents for top in chosen):
+            chosen.append(real)
+    return [unique[real] for real in chosen]
 
 
 def excluded_folders(base):
