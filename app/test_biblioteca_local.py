@@ -113,7 +113,15 @@ class ScanTests(Base):
         other = self.playlist('Outra', [], criteria={'output_dir': str(outside)})
         self.assertTrue(other.is_dir())
         folders = bl.folders_to_scan(self.base, bl.load_config(self.config))
-        self.assertEqual(folders, [self.music.resolve(), outside.resolve()])
+        self.assertEqual(folders, [self.music, outside])   # caminho como o usuário conhece, não o "resolvido"
+
+    def test_symlinked_parent_keeps_the_users_path(self):
+        # macOS: /var é atalho para /private/var. O caminho gravado e mostrado é o de quem pediu.
+        real = self.home / 'real'
+        (real / 'Musicas').mkdir(parents=True)
+        os.symlink(real, self.home / 'atalho')
+        shown = self.home / 'atalho' / 'Musicas'
+        self.assertEqual(bl.folders_to_scan(self.home / 'nada', {'pastas': [str(shown), str(real / 'Musicas')]}), [shown])
 
 
 class CheckTests(Base):
