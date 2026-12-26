@@ -91,6 +91,9 @@ def change_config(action, value=None, path=None):
         if action == 'adicionar':
             if folder.is_symlink() or not folder.is_dir():
                 raise ValueError('Pasta não encontrada: ' + text)
+            if not _present(folder):
+                raise ValueError('O macOS não deixa este usuário ler a pasta ' + text + '. Se ela é de outro usuário do Mac, '
+                                 'copie as músicas para /Users/Shared ou para um HD externo e escolha essa pasta.')
             if text not in config['pastas']:
                 config['pastas'].append(text)
         else:
@@ -102,7 +105,7 @@ def change_config(action, value=None, path=None):
 
 def _present(folder):
     try:
-        return Path(folder).is_dir()
+        return Path(folder).is_dir() and os.access(folder, os.R_OK | os.X_OK)
     except OSError:   # disco com problema ou sem permissão
         return False
 
@@ -478,7 +481,7 @@ def describe_search(summary):
     if summary.get('voltaram_para_busca'):
         parts.append(f"{summary['voltaram_para_busca']} não está(ão) mais no computador e voltou(aram) para a busca.")
     if summary.get('pastas_ausentes'):
-        parts.append('Não consegui olhar: ' + ', '.join(summary['pastas_ausentes']) + ' (HD desconectado?).')
+        parts.append('Não consegui olhar: ' + ', '.join(summary['pastas_ausentes']) + ' (HD desconectado ou sem permissão?).')
     if not summary.get('varredura_completa', True):
         parts.append('São arquivos demais para uma vez só: a procura parou no limite. Escolha pastas menores em "Biblioteca".')
     return ' '.join(parts)

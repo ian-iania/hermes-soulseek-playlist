@@ -346,7 +346,7 @@ class DiscoExternoTests(Base):
         result = self.run_check()
         self.assertEqual((result['voltaram_para_busca'], result['pastas_ausentes']), (0, [str(self.hd)]))
         self.assertEqual(self.record()['status'], 'exists_in_other_library')
-        self.assertIn('HD desconectado?', bl.describe_search(result))
+        self.assertIn('HD desconectado', bl.describe_search(result))
 
     def test_arquivo_apagado_com_o_hd_ligado_volta_para_a_busca(self):
         self.run_check()
@@ -358,6 +358,10 @@ class DiscoExternoTests(Base):
         self.run_check()
         with mock.patch.object(bl, 'scan', return_value=({}, {'arquivos': 9, 'completa': False})):
             self.assertEqual(self.run_check()['voltaram_para_busca'], 0)
+
+    def test_pasta_de_outro_usuario_e_recusada_com_explicacao(self):
+        with mock.patch.object(bl.os, 'access', return_value=False), self.assertRaisesRegex(ValueError, 'outro usuário'):
+            bl.change_config('adicionar', str(self.music), self.config)
 
     def test_volume_do_macos_fora_da_configuracao(self):
         self.assertTrue(bl._unreachable('/Volumes/NaoExiste123/a/b.wav', []))
