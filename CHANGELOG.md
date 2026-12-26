@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 1.9.1
+
+- **Números que somam**: o funil mostrava "A baixar 50" mesmo com 40 já baixadas, porque cada etapa era acumulada. No lugar, o balanço divide a playlist em **já no computador + baixadas + faltam**, que sempre dão o total, e diz por que cada faixa ainda falta.
+- A barra da esquerda mostra quantas você já tem também nas playlists com "falta iniciar os downloads".
+
 ## 1.9.0
 
 - **Atualizar lista também procura no disco**: além de ler a playlist de novo, procura no computador todas as faixas que ainda faltam, nas pastas do botão **Biblioteca**. Antes só fazia isso quando entrava faixa nova. Se a playlist não puder ser lida (privada, sem internet), a procura no disco é feita mesmo assim.
