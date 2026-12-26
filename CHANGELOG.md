@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 1.8.0
+
+- **Histórico recuperado**: o log de eventos é completado com o que o slskd já tinha gravado de cada download antigo: hora exata do pedido, do começo e do fim, velocidade, usuário e motivo da falha. A Analytics passa a mostrar espera, velocidade e falhas do passado. Só entram os downloads que dá para ligar com certeza a uma faixa.
+- **Correção da hora das baixadas**: a Analytics usava a hora da última conferência, que o app regrava a cada rodada, e por isso exagerava o tempo até baixar e errava os dias e horários. Agora usa o fim do download (slskd ou, sem ele, o horário do arquivo).
+- Depois de cada rodada, o log ganha também o fim e a velocidade exatos dos downloads dela.
+
 ## 1.7.0
 
 - **Página Analytics** (botão no topo do painel, ou `http://127.0.0.1:5031/analytics`), para todas as playlists ou uma só, em 7, 30, 90 dias ou tudo: total e baixadas, tempo médio e mediano, ranking dos usuários do Soulseek que mais enviam (músicas, entregas, espera, velocidade), baixadas por dia e por hora, motivos das falhas, em que tentativa a música chegou e um resumo por playlist, com quem a criou.

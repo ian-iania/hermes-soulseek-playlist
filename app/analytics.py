@@ -1,7 +1,7 @@
 """Métricas da página Analytics, calculadas na hora a partir do que já está gravado.
 
 Duas fontes, porque cada uma sabe uma coisa:
-- progresso.json: o que foi baixado, de quem, quando e em que tentativa. Vale para todo o passado.
+- progresso.json: o que foi baixado, de quem e em que tentativa (a hora vem do log). Vale para todo o passado.
 - eventos.jsonl: espera, transferência e falhas, ao vivo ou recuperados do slskd (recuperar.py). Os
   números que dependem dele vêm com a quantidade de casos e com `log_desde`, o download mais antigo.
 
@@ -121,6 +121,9 @@ def compute(base, roots, now, dias=None):
         catalog = painel_estado._read(root / 'playlist.json', {}) or {}
         records = (painel_estado._read(root / 'progresso.json', {}) or {}).get('tracks') or {}
         entered = eventos._timestamp(catalog.get('extracted_at'))
+        log = eventos.read(root)
+        # Hora do download: a do log. O verified_at muda a cada reconferência e só serve quando não há outra.
+        finished = {event.get('posicao'): event['ts'] for event in log if event['evento'] == 'baixada'}
         mine, stock = [], Counter()
         for track in catalog.get('tracks') or []:
             if track.get('excluded'):
@@ -132,7 +135,7 @@ def compute(base, roots, now, dias=None):
             stock['ja_tenho'] += group == 'ja_tenho'
             if group != 'pronta':
                 continue
-            candidate, done = record.get('candidate') or {}, eventos._timestamp(record.get('verified_at'))
+            candidate, done = record.get('candidate') or {}, finished.get(track.get('position')) or eventos._timestamp(record.get('verified_at'))
             start = eventos._timestamp(track.get('added_by_list_update_at')) or entered
             mine.append({'ts': done, 'usuario': candidate.get('username'), 'tamanho': candidate.get('size') or 0,
                          'formato': (candidate.get('format') or '').upper() or None, 'playlist': root.name,
@@ -141,7 +144,7 @@ def compute(base, roots, now, dias=None):
         # sem data (muito antigas) só entram quando o período é "desde o começo"
         mine = [item for item in mine if (item['ts'] or 0) >= since]
         by_track = defaultdict(list)
-        for event in eventos.read(root):
+        for event in log:
             if event['evento'] == 'download_pedido':
                 log_start = min(log_start or event['ts'], event['ts'])
             if event['evento'] == 'busca' and event['ts'] >= since:

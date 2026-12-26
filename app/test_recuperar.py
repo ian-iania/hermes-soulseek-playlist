@@ -1,6 +1,7 @@
 import contextlib
 import datetime
 import json
+import os
 import sqlite3
 import tempfile
 import unittest
@@ -68,6 +69,25 @@ class RecuperarTests(unittest.TestCase):
         self.assertEqual((bia['entregues'], bia['tentativas'], bia['espera'], bia['velocidade']), (1, 1, 9, 2_000_000))
         self.assertEqual((r['tempos']['transferencia']['media'], r['pedidos'], r['buscas']['achou']),
                          (30, {'entregues': 1, 'falhas': 1}, 1))
+
+    def test_hora_da_reconferencia_e_trocada_pela_do_download(self):
+        original = self.base / 'original.mp3'
+        original.write_bytes(b'x')
+        os.utime(original, (T + 40, T + 40))
+        antiga = [eventos._event('baixada', T + 90_000, 'reconstruido', posicao=1, usuario='ana')]
+        record = {'status': 'completed_verified', 'verified_at': T + 90_000, 'source_path': str(original),
+                  'candidate': {'username': 'ana'}, 'attempts': [{'batch_id': 'b1'}]}
+        com, sem = self.playlist('A', record, antiga), self.playlist('B', dict(record, attempts=[]), antiga)
+        self.transfer('b1', 'ana', 'Succeeded', T, T + 6, T + 30)
+        for _ in range(2):   # a segunda vez não mexe de novo
+            recuperar.run([com, sem], self.db)
+        def baixada(root):
+            (event,) = [e for e in eventos.read(root) if e['evento'] == 'baixada']
+            return event['ts'], event['detalhes']['fonte_da_hora'], event['detalhes']['conferida_em'][:10]
+        dia = datetime.datetime.fromtimestamp(T + 90_000).date().isoformat()
+        self.assertEqual((baixada(com), baixada(sem)), ((T + 30, 'slskd', dia), (T + 40, 'arquivo', dia)))
+        hora = datetime.datetime.fromtimestamp(T + 30).hour
+        self.assertEqual(analytics.compute(self.base, [com], T + 99_999)['por_hora'][hora], 1)
 
     def test_visto_ao_vivo_so_ganha_o_que_faltava(self):
         root = self.playlist('A', {'status': 'completed_verified', 'attempts': [{'batch_id': 'b1'}]}, [

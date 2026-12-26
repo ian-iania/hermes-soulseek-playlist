@@ -5,7 +5,11 @@ fim, a velocidade e o motivo da falha. Isso vale para o passado (antes de existi
 para o presente: depois de cada rodada o painel pega dali o fim e a velocidade exatos.
 
 Regras:
-- o banco do slskd é aberto só para leitura, e o log só recebe acréscimos: nada é reescrito;
+- o banco do slskd é aberto só para leitura, e o log só recebe acréscimos, com uma exceção: a hora
+  de "baixada" montada a partir do `verified_at` é corrigida. O runner reconfere as faixas prontas e
+  regrava esse campo a cada rodada, então ele diz quando foi a última conferência, não o download.
+  A hora certa é o fim da transferência no slskd ou, sem ele, a do arquivo original. O valor antigo
+  fica em `detalhes.conferida_em`;
 - um download só entra se der para dizer com certeza de qual faixa ele é (pelo lote, pela busca que
   o originou ou, sem os dois, por usuário + arquivo que apareça em uma faixa só);
 - pode rodar quantas vezes for: o que já está no log (recuperado ou visto ao vivo) não entra de novo.
@@ -16,6 +20,8 @@ buscas antigas) entra como `reconstruido`.
 
 import contextlib
 import datetime
+import json
+import os
 import sqlite3
 from collections import defaultdict
 from pathlib import Path
@@ -152,6 +158,32 @@ def _kind(name):
     return 'desfecho' if name in _OUTCOMES else name
 
 
+def _fix_finish(root, records, log, by_position):
+    """Corrige a hora das "baixada" reconstruídas. Devolve quantas mudaram; reescreve o arquivo de uma vez só."""
+    changed = 0
+    for event in log:
+        if event['evento'] != 'baixada' or event['origem'] != 'reconstruido' or 'conferida_em' in (event.get('detalhes') or {}):
+            continue
+        ends = [item['fim'] for item in by_position.get(event.get('posicao'), [])
+                if item['Username'] == event.get('usuario') and 'Succeeded' in str(item['StateDescription']) and item['fim'] <= event['ts'] + 5]
+        source = 'slskd'
+        if not ends:
+            path, source = (records.get(str(event.get('posicao'))) or {}).get('source_path'), 'arquivo'
+            with contextlib.suppress(OSError, TypeError):
+                ends = [ts for ts in [os.stat(path).st_mtime] if 0 < ts <= event['ts'] + 5]
+        if ends:
+            fixed = eventos._event('baixada', max(ends), 'reconstruido')
+            event['detalhes'] = dict(event.get('detalhes') or {}, conferida_em=event['hora'], fonte_da_hora=source)
+            event.update(ts=fixed['ts'], hora=fixed['hora'])
+            changed += 1
+    if changed:
+        path = root / eventos.LOG_FILE
+        partial = path.with_name(path.name + '.parcial')
+        partial.write_text(''.join(json.dumps(event, ensure_ascii=False) + '\n' for event in log), encoding='utf-8')
+        os.replace(partial, path)
+    return changed
+
+
 def complete(root, owned):
     """Acrescenta ao log da playlist o que falta. Devolve os eventos novos."""
     root = Path(root)
@@ -168,6 +200,7 @@ def complete(root, owned):
         by_position, new = defaultdict(list), []
         for position, item in owned:
             by_position[position].append(item)
+        _fix_finish(root, records, log, by_position)
         for position, items in by_position.items():
             start = 0
             for end, _, count, errors, reason in _cycles(records.get(str(position)) or {}):
