@@ -442,6 +442,7 @@ class Painel:
         """Pastas conferidas para "já tenho no computador"."""
         config = biblioteca_local.load_config(self.biblioteca_path)
         return {'ativo': config['ativo'], 'pastas': config['pastas'],
+                'pastas_ausentes': biblioteca_local.missing_folders(config),
                 'pastas_playlists': biblioteca_local.playlist_folders(self.base)}
 
     def conferir_biblioteca(self, root, positions=None):
@@ -455,6 +456,7 @@ class Painel:
             log(f'{Path(root).name}: conferir no computador falhou: {type(exc).__name__}: {exc}')
             return {'ativo': True, 'erro': 'Não consegui conferir o computador (' + type(exc).__name__ + ').'}
         result['mensagem'] = biblioteca_local.describe(result)
+        result['procura'] = biblioteca_local.describe_search(result)
         if result['ja_tenho'] or result['voltaram_para_busca'] or result['qualidade_menor']:
             log(f"{Path(root).name}: no computador {result['ja_tenho']}, qualidade menor {result['qualidade_menor']}, "
                 f"voltaram {result['voltaram_para_busca']} ({result['arquivos_no_computador']} arquivos vistos)")
@@ -587,12 +589,17 @@ class Painel:
                 self.worker.wake.set()
             return result
         elif path == '/api/atualizar-lista':
-            result = atualizar_lista.update(root, fetch=self.lista_fetch,
-                                            api=self.worker.api() if self.worker else None)
+            try:
+                result = atualizar_lista.update(root, fetch=self.lista_fetch,
+                                                api=self.worker.api() if self.worker else None)
+            except ValueError as exc:   # playlist privada, sem internet...: ainda dá para procurar no disco
+                found = self.conferir_biblioteca(root)
+                if self.worker:
+                    self.worker.wake.set()
+                raise ValueError(str(exc) if found.get('erro') else f"{exc}\n\n{found['procura']}") from None
             registrar(eventos.record, root, 'lista_atualizada',
                       detalhes={key: result.get(key) for key in ('novas', 'sairam', 'voltaram')})
-            if result.get('novas') or result.get('voltaram'):   # as que entraram: já tenho no computador?
-                result['biblioteca'] = self.conferir_biblioteca(root)
+            result['biblioteca'] = self.conferir_biblioteca(root)   # as novas e as que ainda faltam: estão no disco?
             if self.worker:
                 self.worker.wake.set()
             return dict(result, ok=True)
