@@ -74,6 +74,15 @@ class EventosTests(unittest.TestCase):
                                   errors=[{'phase': 'fila_parada', 'reason': 'ana parada'}]),
                          ['achada', 'download_pedido', 'download_pedido', 'download_comecou', 'trocou_de_usuario'])
 
+    def test_falha_diz_de_qual_usuario_e_download_rapido_fica_em_ordem(self):
+        self.see(T, status='pending')
+        bia = dict(C, username='bia')
+        self.assertEqual(self.see(T + 9, status='completed_verified', verified_at=T + 8, candidates=[C, bia], candidate=bia,
+                                  bytes_transferred=9, errors=[{'phase': 'transfer_failed', 'reason': 'Completed, Rejected'}],
+                                  attempts=[{'batch_id': 'b1', 'candidate': C}, {'batch_id': 'b2', 'candidate': bia}])[-1], 'baixada')
+        falha = next(e for e in eventos.read(self.root) if e['evento'] == 'download_falhou')
+        self.assertEqual((falha['usuario'], falha['ts']), ('ana', T + 8))
+
     def test_sem_mudanca_nao_repete_nem_depois_de_reiniciar(self):
         self.see(T, status='notfound', next_retry_at=T + 60)
         size = (self.root / eventos.LOG_FILE).stat().st_size

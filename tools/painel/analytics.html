@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analytics · {{NOME}}</title>
+<style>
+:root { color-scheme: light; --bg: #f6f6f4; --surface: #fff; --line: #e4e4e0; --text: #191919; --muted: #666; --accent: #257de0; --track: #ecece8; --err-bg: #fdecec; --err-ink: #8a1f1f; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --bg: #111; --surface: #191919; --line: #2c2c2c; --text: #efefef; --muted: #9c9c9c; --accent: #338ced; --track: #262626; --err-bg: #3a1717; --err-ink: #f2b0b0; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+header { display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; padding: 14px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
+h1 { font-size: 17px; margin: 0; } h2 { font-size: 17px; margin: 28px 0 10px; } h3 { font-size: 14px; margin: 0 0 2px; }
+button, .btn, select { font: inherit; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 8px; padding: 6px 12px; cursor: pointer; text-decoration: none; }
+select { max-width: 280px; }
+button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.espaco { flex: 1; } .periodo { display: flex; gap: 6px; }
+main { max-width: 1160px; margin: 0 auto; padding: 4px 24px 40px; }
+.grade { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.dois { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.cartao { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+.cartao .num { font-size: 26px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.sub { color: var(--muted); font-size: 12.5px; }
+.colunas { display: flex; align-items: flex-end; gap: 2px; height: 130px; margin-top: 18px; border-bottom: 1px solid var(--line); }
+.colunas > span { flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.colunas i { display: block; width: 100%; max-width: 24px; background: var(--accent); border-radius: 4px 4px 0 0; }
+.colunas > span:hover i { filter: brightness(1.2); }
+.eixo { display: flex; justify-content: space-between; color: var(--muted); font-size: 11.5px; margin-top: 4px; }
+.barra { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; margin-top: 10px; }
+.trilho { grid-column: 1 / -1; height: 8px; background: var(--track); border-radius: 0 4px 4px 0; }
+.trilho i { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }
+.rolagem { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: 7px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+th { font-size: 12px; color: var(--muted); } td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+td.nome { max-width: 260px; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+td .trilho { width: 90px; display: inline-block; vertical-align: middle; margin-right: 8px; }
+details { margin-top: 10px; } summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
+.mais { margin-top: 8px; } .erro { background: var(--err-bg); color: var(--err-ink); border-radius: 8px; padding: 8px 12px; margin-top: 16px; }
+#dica { position: fixed; pointer-events: none; background: var(--text); color: var(--surface); padding: 4px 8px; border-radius: 6px; font-size: 12.5px; z-index: 5; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <a class="btn" href="/">← Voltar ao painel</a>
+  <h1>Analytics</h1>
+  <span class="espaco"></span>
+  <label class="sub" for="playlist">Playlist</label>
+  <select id="playlist"><option value="">Todas as playlists</option></select>
+  <div class="periodo" role="group" aria-label="Período" id="periodo"></div>
+</header>
+<main id="corpo" aria-live="off"><p class="sub">Calculando…</p></main>
+<div id="dica" hidden></div>
+<script>
+'use strict';
+const el = (tag, props = {}, ...kids) => {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null) node.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined) node.append(kid instanceof Node ? kid : String(kid));
+  return node;
+};
+const corpo = document.getElementById('corpo'), seletor = document.getElementById('playlist'), dica = document.getElementById('dica');
+const N = n => Number(n).toLocaleString('pt-BR');
+const pct = x => (100 * x).toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + '%';
+const tamanho = b => b >= 1e9 ? (b / 1e9).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' GB' : N(Math.round(b / 1e6)) + ' MB';
+const dia = ts => ts ? new Date(ts * 1000).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '—';
+const plural = (n, um, varios) => N(n) + ' ' + (n === 1 ? um : varios);
+function tempo(s) {
+  if (s === null || s === undefined) return '—';
+  if (s < 60) return Math.round(s) + ' s';
+  const m = Math.round(s / 60);
+  if (m < 60) return m + ' min';
+  if (m < 2880) return Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
+  return (m / 1440).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' dias';
+}
+let dias = '30', todos = false, pedido = 0;
+
+function cartao(titulo, numero, ...linhas) {
+  return el('div', { class: 'cartao' }, el('div', { class: 'sub' }, titulo), el('div', { class: 'num' }, numero),
+    ...linhas.filter(Boolean).map(l => el('div', { class: 'sub' }, l)));
+}
+const metade = t => t.casos ? `metade em até ${tempo(t.mediana)} · ${plural(t.casos, 'caso', 'casos')}` : 'ainda sem dados';
+function mostrarDica(ev, texto) {
+  dica.textContent = texto; dica.hidden = false;
+  dica.style.left = Math.min(ev.clientX + 12, innerWidth - dica.offsetWidth - 8) + 'px';
+  dica.style.top = Math.max(4, ev.clientY - 34) + 'px';
+}
+// Colunas: uma série só, então uma cor só. O valor aparece ao passar o mouse e na tabela embaixo.
+function colunas(titulo, sub, pontos, eixo) {
+  const maior = Math.max(1, ...pontos.map(p => p.valor));
+  return el('div', { class: 'cartao' }, el('h3', {}, titulo), el('div', { class: 'sub' }, sub),
+    el('div', { class: 'colunas', role: 'img', 'aria-label': titulo + '. Valores na tabela abaixo.' }, pontos.map(p => el('span', {
+      onmousemove: ev => mostrarDica(ev, `${p.rotulo}: ${plural(p.valor, 'música', 'músicas')}`), onmouseleave: () => { dica.hidden = true; } },
+      p.valor ? el('i', { style: `height:${100 * p.valor / maior}%` }) : null))),
+    el('div', { class: 'eixo', 'aria-hidden': 'true' }, eixo.map(t => el('span', {}, t))),
+    el('details', {}, el('summary', {}, 'Ver os números'), el('table', {}, el('tbody', {},
+      pontos.filter(p => p.valor).map(p => el('tr', {}, el('td', {}, p.rotulo), el('td', { class: 'n' }, N(p.valor))))))));
+}
+function barras(titulo, sub, itens, vazio) {
+  const maior = Math.max(1, ...itens.map(i => i.valor)), soma = itens.reduce((a, i) => a + i.valor, 0);
+  return el('div', { class: 'cartao' }, el('h3', {}, titulo), el('div', { class: 'sub' }, sub),
+    soma ? itens.map(i => el('div', { class: 'barra' }, el('span', {}, i.rotulo), el('span', {}, `${N(i.valor)} (${pct(i.valor / soma)})`),
+      el('div', { class: 'trilho' }, el('i', { style: `width:${100 * i.valor / maior}%` })))) : el('p', { class: 'sub' }, vazio));
+}
+function tabela(cabecalho, linhas) {
+  return el('div', { class: 'rolagem' }, el('table', {}, el('thead', {}, el('tr', {}, cabecalho.map(([t, n, ajuda]) => el('th', { class: n ? 'n' : null, title: ajuda, scope: 'col' }, t)))),
+    el('tbody', {}, linhas)));
+}
+const n = v => el('td', { class: 'n' }, v);
+
+function desenhar(d) {
+  const a = d.agora_na_lista, p = d.periodo, t = d.tempos, ped = d.pedidos, desfechos = ped.entregues + ped.falhas;
+  const quando = d.dias ? `nos últimos ${d.dias} dias` : 'desde o começo';
+  const dataPonto = q => { const [ano, mes, di] = q.split('-'); return di ? `${di}/${mes}` : `${mes}/${ano}`; };
+  const pontos = d.por_data.pontos.map(x => ({ rotulo: dataPonto(x.quando), valor: x.valor }));
+  const horas = d.por_hora.map((valor, h) => ({ rotulo: `${h}h às ${h + 1}h`, valor }));
+  const usuarios = todos ? d.usuarios : d.usuarios.slice(0, 15), topo = Math.max(1, ...d.usuarios.map(u => u.musicas));
+  const buscas = d.buscas.achou + d.buscas.nao_achou;
+  const secoes = [
+    el('h2', {}, 'Resumo'),
+    el('div', { class: 'grade' },
+      cartao('Você já tem (hoje)', `${N(a.voce_tem)} de ${N(a.faixas)}`, `${N(a.baixadas)} baixadas + ${N(a.ja_tenho)} que já existiam`, plural(a.playlists, 'playlist', 'playlists')),
+      cartao(`Baixadas ${quando}`, N(p.baixadas), tamanho(p.bytes) + (d.formatos.length ? ' · ' + d.formatos.map(f => `${f.formato} ${N(f.valor)}`).join(', ') : '')),
+      cartao('Tempo médio até baixar', tempo(t.ate_baixar.media), metade(t.ate_baixar), 'da entrada na playlist até o arquivo conferido'),
+      cartao('Usuários que enviaram', N(p.usuarios), p.usuarios > 5 ? `os 5 maiores enviaram ${pct(p.cinco_maiores)}` : null),
+      cartao('Pedidos entregues', desfechos ? pct(ped.entregues / desfechos) : '—', desfechos ? `${N(ped.entregues)} de ${N(desfechos)} com desfecho` : 'ainda sem dados no log')),
+    el('h2', {}, 'De quem vêm as músicas'),
+    d.usuarios.length ? tabela([['Usuário do Soulseek'], ['Músicas'], ['Do total', 1], ['Playlists', 1, 'Em quantas playlists suas este usuário ajudou'],
+      ['Entregou', 1, 'Pedidos entregues sobre pedidos com desfecho, desde que o log existe'], ['Espera', 1, 'Mediana entre o pedido e o começo do envio'],
+      ['Velocidade', 1, 'Mediana da velocidade de envio'], ['Última', 1]],
+      usuarios.map(u => el('tr', {}, el('td', { class: 'nome', title: u.usuario }, u.usuario),
+        el('td', {}, el('span', { class: 'trilho', 'aria-hidden': 'true' }, el('i', { style: `width:${100 * u.musicas / topo}%` })), N(u.musicas)),
+        n(pct(u.parte)), n(N(u.playlists)), n(u.tentativas ? `${N(u.entregues)} de ${N(u.tentativas)}` : '—'), n(tempo(u.espera)),
+        n(u.velocidade ? (u.velocidade / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' MB/s' : '—'), n(dia(u.ultima)))))
+      : el('p', { class: 'sub' }, 'Nenhum envio neste período.'),
+    d.usuarios.length > 15 ? el('button', { class: 'mais', onclick: () => { todos = !todos; desenhar(d); } }, todos ? 'Mostrar só os 15 primeiros' : `Mostrar todos (${N(d.usuarios.length)})`) : null,
+    el('h2', {}, 'Quando as músicas chegam'),
+    el('div', { class: 'dois' },
+      pontos.length ? colunas(d.por_data.por === 'mes' ? 'Baixadas por mês' : 'Baixadas por dia', quando, pontos, [pontos[0].rotulo, pontos[pontos.length - 1].rotulo])
+        : el('div', { class: 'cartao' }, el('h3', {}, 'Baixadas por dia'), el('p', { class: 'sub' }, 'Nada baixado neste período.')),
+      colunas('Baixadas por hora do dia', 'horário do seu computador', horas, ['0h', '6h', '12h', '18h', '23h'])),
+    el('h2', {}, 'Onde o tempo vai'),
+    el('div', { class: 'grade' },
+      cartao('Cada busca (média)', tempo(t.busca.media), metade(t.busca)),
+      cartao('Espera na fila do usuário (média)', tempo(t.espera.media), metade(t.espera)),
+      cartao('Transferência (média)', tempo(t.transferencia.media), metade(t.transferencia)),
+      cartao('Buscas que acharam', buscas ? pct(d.buscas.achou / buscas) : '—', buscas ? `${N(d.buscas.achou)} de ${N(buscas)} rodadas de busca por faixa` : 'ainda sem dados no log'),
+      cartao('Quedas do Soulseek', N(d.quedas), 'em todas as playlists')),
+    el('h2', {}, 'Falhas e novas tentativas'),
+    el('div', { class: 'dois' },
+      barras('Por que os downloads falham', quando, d.falhas.map(f => ({ rotulo: f.motivo, valor: f.valor })), 'Nenhuma falha registrada no log neste período.'),
+      barras('Em que tentativa a música chegou', 'mostra se insistir compensa', ['Na primeira', 'Depois de 1 volta à busca', 'Depois de 2', 'Depois de 3', 'Depois de 4 ou mais'].map((rotulo, i) => ({ rotulo, valor: d.por_volta[i] })), 'Nada baixado neste período.')),
+    el('h2', {}, 'Por playlist'),
+    tabela([['Playlist'], ['Criada por', 0, 'Dono da playlist no Spotify ou no YouTube'], ['Fonte'], ['Entrou', 1], ['Você tem', 1], ['Baixadas no período', 1], ['Tempo médio', 1], ['Última', 1]],
+      d.playlists.map(l => el('tr', {}, el('td', { class: 'nome', title: l.nome }, l.nome), el('td', {}, l.dono || '—'), el('td', {}, l.fonte === 'youtube' ? 'YouTube' : 'Spotify'),
+        n(dia(l.entrou)), n(`${N(l.baixadas + l.ja_tenho)} de ${N(l.faixas)}`), n(N(l.baixadas_no_periodo)), n(tempo(l.demora.media)), n(dia(l.ultima))))),
+    el('p', { class: 'sub' }, (d.log_desde ? `Falhas, espera, velocidade e "entregou" existem desde ${dia(d.log_desde)}, quando o log de eventos começou. ` : 'Falhas, espera, velocidade e "entregou" aparecem quando o log de eventos tiver dados. ') +
+      'Totais, usuários e tempo até baixar valem para todo o passado. Com poucos casos, compare os usuários com cautela.')];
+  corpo.replaceChildren(...secoes.filter(Boolean));
+}
+
+async function carregar() {
+  const este = ++pedido;
+  for (const b of document.querySelectorAll('#periodo button')) b.setAttribute('aria-pressed', String(b.dataset.dias === dias));
+  try {
+    const res = await fetch('/api/analytics?' + new URLSearchParams({ pasta: seletor.value, dias }));
+    const d = await res.json();
+    if (este !== pedido) return;   // o filtro mudou no meio do caminho
+    if (!res.ok) throw new Error(d.erro || 'Erro ' + res.status);
+    if (seletor.options.length === 1 && !seletor.value) for (const l of d.playlists) seletor.append(el('option', { value: l.pasta }, l.nome));
+    desenhar(d);
+  } catch (e) { if (este === pedido) corpo.replaceChildren(el('div', { class: 'erro' }, 'Não consegui calcular as métricas: ' + e.message)); }
+}
+for (const [valor, rotulo] of [['7', '7 dias'], ['30', '30 dias'], ['90', '90 dias'], ['', 'Tudo']])
+  document.getElementById('periodo').append(el('button', { type: 'button', 'data-dias': valor, onclick: () => { dias = valor; carregar(); } }, rotulo));
+seletor.onchange = carregar;
+carregar();
+</script>
+</body>
+</html>

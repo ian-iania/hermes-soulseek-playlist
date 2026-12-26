@@ -115,8 +115,10 @@ def _changes(track, old, record, now):
     if new['bytes'] and (not old.get('bytes') or set(new['lotes']) - known):
         add('download_comecou', **_source(record.get('candidate')))
     errors = record.get('errors') or []
-    for error in errors[old.get('erros', 0) if len(errors) >= old.get('erros', 0) else 0:]:
-        add(_ERRORS.get(error.get('phase'), 'erro'), motivo=error.get('reason'))
+    attempts, first = record.get('attempts') or [], old.get('erros', 0) if len(errors) >= old.get('erros', 0) else 0
+    for index, error in enumerate(errors[first:], first):   # cada tentativa gera no máximo um erro, na mesma ordem
+        candidate = attempts[index].get('candidate') if index < len(attempts) else None
+        add(_ERRORS.get(error.get('phase'), 'erro'), motivo=error.get('reason'), **_source(candidate))
     if new['status'] != old.get('status'):
         if new['status'] == 'completed_verified':
             add('baixada', _timestamp(record.get('verified_at')), **_source(record.get('candidate')))
@@ -131,6 +133,10 @@ def _changes(track, old, record, now):
             .isoformat(timespec='seconds'))
     if new['desistiu'] and not old.get('desistiu'):
         add('desistiu')
+    # "observado" é quando o painel notou, sempre depois do fato: não pode passar de um horário exato seguinte.
+    for event, following in zip(events[-2::-1], events[:0:-1]):
+        if event['origem'] == 'observado' and event['ts'] > following['ts']:
+            event.update(ts=following['ts'], hora=following['hora'])
     return events
 
 

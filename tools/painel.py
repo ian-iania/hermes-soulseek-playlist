@@ -26,6 +26,7 @@ for candidate in (HERE / 'canonical-app', HERE.parent / 'app'):
         APP_DIR = candidate
         break
 
+import analytics  # noqa: E402
 import atualizar_lista  # noqa: E402
 import biblioteca_local  # noqa: E402
 import atualizar_regras  # noqa: E402
@@ -49,6 +50,7 @@ EVENT_SECONDS = 2             # de quanto em quanto tempo o log olha o progresso
 MAX_BODY = 64 * 1024
 INDEX = HERE / 'painel' / 'index.html'
 AJUDA = HERE / 'painel' / 'ajuda.html'
+ANALYTICS = HERE / 'painel' / 'analytics.html'
 # Nome mostrado ao usuário (título, cabeçalho, guia). Trocar aqui muda tudo; as pastas e o instalador não dependem dele.
 NOME_APP = 'Garimpo Digital'
 
@@ -466,6 +468,15 @@ class Painel:
         current = self.worker.current if self.worker else None
         return painel_estado.playlist_state(self.root(pasta), now(), worker=current)
 
+    def analytics(self, pasta=None, dias=None):
+        """Métricas de uma playlist ou de todas. dias: 1 a 3650; vazio = desde o começo."""
+        if dias and not (str(dias).isascii() and str(dias).isdigit() and 1 <= int(dias) <= 3650):
+            raise LookupError('Período inválido')
+        roots = [self.root(pasta)] if pasta else playlists(self.base)
+        for root in roots:
+            registrar(eventos.observe, root)
+        return analytics.compute(self.base, roots, now(), int(dias) if dias else None)
+
     def _slskd_mudou(self):
         if self.worker:
             self.worker.liberado = False
@@ -720,6 +731,11 @@ def make_handler(painel):
                     self.send(200, (FONTES / name).read_bytes(), FONTE_ARQUIVOS[name])
                 elif url.path == '/api/playlist':
                     self.send(200, painel.playlist(parse_qs(url.query).get('pasta', [''])[0]))
+                elif url.path in ('/analytics', '/analytics.html'):
+                    self.send(200, render_page(ANALYTICS), 'text/html; charset=utf-8')
+                elif url.path == '/api/analytics':
+                    query = parse_qs(url.query)
+                    self.send(200, painel.analytics(query.get('pasta', [''])[0], query.get('dias', [''])[0]))
                 elif url.path == '/api/eventos.csv':
                     root = painel.root(parse_qs(url.query).get('pasta', [''])[0])
                     registrar(eventos.observe, root)
@@ -772,6 +788,7 @@ def main(argv=None):
     worker = None if args.sem_worker else Worker(args.base, shares_config=slskd_conta.CONFIG)
     painel = Painel(args.base, worker, port=args.port, shares_config=slskd_conta.CONFIG)
     server = ThreadingHTTPServer(('127.0.0.1', args.port), make_handler(painel))
+    registrar(eventos.record_general, args.base, 'painel_abriu')
     if worker:
         worker.start()
     log(f'painel em http://127.0.0.1:{args.port}/ (base {args.base})')
