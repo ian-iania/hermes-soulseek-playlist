@@ -235,7 +235,7 @@ def observe(root, now=None):
         events.sort(key=lambda event: event['ts'])   # estável: mantém a ordem dos que têm o mesmo horário
         _append(root / LOG_FILE, events)
         atomic_json(root / STATE_FILE, {
-            'v': 1, 'busca_ate': newest, 'excluidas': [p for p, t in tracks.items() if t.get('excluded')],
+            'v': 1, 'recuperacao': (state or {}).get('recuperacao'), 'busca_ate': newest, 'excluidas': [p for p, t in tracks.items() if t.get('excluded')],
             'faixas': {key: _photo(record) for key, record in records.items()}})
         _seen[str(root)] = signature
         return events

@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 1.9.1
+
+- **Números que somam**: o funil mostrava "A baixar 50" mesmo com 40 já baixadas, porque cada etapa era acumulada. No lugar, o balanço divide a playlist em **já no computador + baixadas + faltam**, que sempre dão o total, e diz por que cada faixa ainda falta.
+- **Analytics com a mesma conta do painel**: total, já no computador, baixadas e faltam, no geral e por playlist, com linha de total. Abre em "Tudo", e os números que não somam o total dizem por quê.
+- Os filtros da lista são as mesmas partes do balanço, com a quantidade em cada um.
+- **Histórico recuperado refeito**: downloads feitos por outra instalação do app no mesmo Mac tinham entrado em algumas faixas. São retirados do log, e as datas afetadas são corrigidas.
+- A barra da esquerda mostra quantas você já tem também nas playlists com "falta iniciar os downloads".
+
 ## 1.9.0
 
 - **Atualizar lista também procura no disco**: além de ler a playlist de novo, procura no computador todas as faixas que ainda faltam, nas pastas do botão **Biblioteca**. Antes só fazia isso quando entrava faixa nova. Se a playlist não puder ser lida (privada, sem internet), a procura no disco é feita mesmo assim.

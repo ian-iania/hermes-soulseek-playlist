@@ -118,6 +118,33 @@ class RecuperarTests(unittest.TestCase):
         self.transfer('q', 'ana', 'Succeeded', T, T, T + 1)
         self.assertEqual(recuperar.run(roots, self.db), {'novos': {'A': 0, 'B': 0}, 'sem_dono': 1})
 
+    def test_download_de_outra_instalacao_nao_entra(self):
+        c = {'username': 'ana', 'filename': 'a.mp3'}
+        root = self.playlist('A', {'status': 'completed_verified', 'candidate': c, 'attempts': [{'batch_id': 'meu', 'candidate': c}]})
+        self.transfer('teste', 'ana', 'Succeeded', T - 900, T - 899, T - 890)   # mesmo usuário e arquivo, outro lote
+        self.transfer('meu', 'ana', 'Succeeded', T, T + 1, T + 9)
+        self.assertEqual(recuperar.run([root], self.db)['sem_dono'], 1)
+        self.assertEqual({e['transferencia'] for e in eventos.read(root) if e.get('transferencia')}, {'t-meu'})
+
+    def test_regra_nova_refaz_o_recuperado_e_preserva_o_resto(self):
+        c = {'username': 'ana', 'filename': 'a.mp3'}
+        conferida = eventos._event('x', T + 5000)['hora']
+        root = self.playlist('A', {'status': 'completed_verified', 'candidate': c, 'attempts': [{'batch_id': 'meu', 'candidate': c}]}, [
+            eventos._event('pausada', T + 1),
+            eventos._event('download_pedido', T + 3000, 'recuperado', posicao=1, usuario='ana', transferencia='t-teste'),
+            eventos._event('baixada', T + 3009, 'reconstruido', posicao=1, usuario='ana', detalhes={'conferida_em': conferida, 'fonte_da_hora': 'slskd'})])
+        (root / eventos.STATE_FILE).write_text(json.dumps({'v': 1, 'busca_ate': 0, 'faixas': {}}))
+        self.transfer('meu', 'ana', 'Succeeded', T, T + 1, T + 9)
+        self.transfer('teste', 'ana', 'Succeeded', T + 3000, T + 3001, T + 3009)
+        recuperar.run([root], self.db)
+        antes = eventos.read(root)
+        self.assertEqual([e['ts'] for e in antes if e['evento'] == 'baixada'], [T + 9])
+        self.assertEqual([e['evento'] for e in antes if e['origem'] == 'exato'], ['pausada'])
+        self.assertNotIn('t-teste', [e.get('transferencia') for e in antes])
+        eventos.observe(root, T + 9999)   # a marca da regra sobrevive à próxima foto
+        self.assertEqual(json.loads((root / eventos.STATE_FILE).read_text())['recuperacao'], recuperar.RULES)
+        self.assertEqual(recuperar.run([root], self.db)['novos'], {'A': 0})
+
     def test_cancelado_por_nos_nao_pesa_contra_o_usuario(self):
         def one(reason):
             log = [eventos._event('download_pedido', T, 'recuperado', usuario='ana'),

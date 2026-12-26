@@ -73,6 +73,9 @@ def attempts(events):
                 current.update(desfecho='falhou', fim=event['ts'], motivo='Fila parada: o usuário não começou a enviar')
             else:   # quem desistiu fomos nós, não o outro usuário
                 current.update(desfecho='cancelado', fim=event['ts'])
+    for item in result[:-1]:   # chegou inteiro, mas o app pediu outro: o arquivo não serviu
+        if item['terminou'] and item['desfecho'] in (None, 'cancelado'):
+            item.update(desfecho='falhou', fim=item['terminou'], motivo='Arquivo reprovado na conferência')
     for item in result:   # chegou inteiro e nada disse que foi reprovado: o usuário entregou
         if item['terminou'] and item['desfecho'] in (None, 'cancelado'):
             item.update(desfecho='baixada', fim=item['terminou'])
@@ -113,7 +116,7 @@ def _drops(base, since):
 
 def compute(base, roots, now, dias=None):
     since = now - dias * 86400 if dias else 0
-    total = Counter()
+    exits = Counter()
     downloads, tries, searches, outcomes, lists = [], [], [], Counter(), []
     log_start = None
     for root in roots:
@@ -129,11 +132,9 @@ def compute(base, roots, now, dias=None):
             if track.get('excluded'):
                 continue
             record = records.get(str(track.get('position'))) or {}
-            group = painel_estado.classify(painel_estado.track_record(track, records))[0]
-            stock['faixas'] += 1
-            stock['baixadas'] += group == 'pronta'
-            stock['ja_tenho'] += group == 'ja_tenho'
-            if group != 'pronta':
+            leak = painel_estado.funnel_exit(painel_estado.track_record(track, records))   # a mesma conta do painel
+            stock[leak] += 1
+            if leak != 'baixada':
                 continue
             candidate, done = record.get('candidate') or {}, finished.get(track.get('position')) or eventos._timestamp(record.get('verified_at'))
             start = eventos._timestamp(track.get('added_by_list_update_at')) or entered
@@ -155,12 +156,13 @@ def compute(base, roots, now, dias=None):
                 by_track[event['posicao']].append(event)
         for events in by_track.values():
             tries += [item for item in attempts(events) if item['pedido'] >= since]
-        total.update(stock)
+        exits.update(stock)
+        balance = painel_estado.balance(stock)
         downloads += mine
         lists.append({'pasta': root.name, 'nome': catalog.get('playlist_name') or root.name,
                       'fonte': catalog.get('source') or 'spotify', 'dono': catalog.get('owner_display') or None,
-                      'entrou': entered, 'faixas': stock['faixas'], 'baixadas': stock['baixadas'],
-                      'ja_tenho': stock['ja_tenho'], 'baixadas_no_periodo': len(mine),
+                      'entrou': entered, 'faixas': balance['total'], 'baixadas': balance['baixadas'],
+                      'ja_tenho': balance['ja_tenho'], 'faltam': balance['faltam'], 'baixadas_no_periodo': len(mine),
                       'demora': _times([item['demora'] for item in mine]),
                       'ultima': max((item['ts'] for item in mine if item['ts']), default=None)})
 
@@ -194,7 +196,8 @@ def compute(base, roots, now, dias=None):
             reasons[item['motivo']] += 1
             if user:
                 user['falhas'] += 1
-    known = sum(user['musicas'] for user in users.values())
+    known = len(downloads)
+    total = painel_estado.balance(exits)
     ranking = [{'usuario': name, 'musicas': user['musicas'], 'parte': user['musicas'] / known if known else 0,
                 'bytes': user['bytes'], 'playlists': len(user['playlists']), 'ultima': user['ultima'],
                 'entregues': user['entregues'], 'tentativas': user['entregues'] + user['falhas'],
@@ -209,9 +212,10 @@ def compute(base, roots, now, dias=None):
     delivered = sum(item['desfecho'] == 'baixada' for item in tries)
     return {
         'dias': dias, 'agora': now, 'log_desde': log_start,
-        'agora_na_lista': {'playlists': len(roots), 'faixas': total['faixas'], 'baixadas': total['baixadas'],
-                           'ja_tenho': total['ja_tenho'], 'voce_tem': total['baixadas'] + total['ja_tenho']},
+        'agora_na_lista': {'playlists': len(roots), 'faixas': total['total'], 'baixadas': total['baixadas'],
+                           'ja_tenho': total['ja_tenho'], 'faltam': total['faltam'], 'grupos': total['grupos'], 'voce_tem': total['baixadas'] + total['ja_tenho']},
         'periodo': {'baixadas': len(downloads), 'bytes': sum(item['tamanho'] for item in downloads),
+                    'sem_usuario': sum(not item['usuario'] for item in downloads),
                     'usuarios': len(suppliers), 'cinco_maiores': sum(user['parte'] for user in suppliers[:5])},
         'tempos': {'ate_baixar': _times([item['demora'] for item in downloads]), 'espera': _times(waits),
                    'transferencia': _times(transfers), 'busca': _times(searches)},
@@ -222,7 +226,7 @@ def compute(base, roots, now, dias=None):
         'por_hora': [hours[hour] for hour in range(24)],
         'por_volta': [rounds[index] for index in range(5)],
         'formatos': [{'formato': name, 'valor': count} for name, count in
-                     Counter(item['formato'] for item in downloads if item['formato']).most_common()],
+                     Counter(item['formato'] or 'sem registro' for item in downloads).most_common()],
         'falhas': [{'motivo': name, 'valor': count} for name, count in reasons.most_common()],
         'usuarios': ranking, 'playlists': lists,
     }

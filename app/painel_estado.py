@@ -33,23 +33,26 @@ SEGMENTS = (('pronta', 'Prontas'), ('ja_tenho', 'Já no computador'), ('andament
             ('aguardando_rebusca', 'Aguardando nova busca'),
             ('revisao', 'Revisar'), ('nao_encontrada', 'Não encontradas'), ('pulada', 'Puladas'))
 
-# Funil: cada etapa é a anterior menos as saídas dela, então a conta sempre fecha.
-# (etapa, rótulo, ((saída, rótulo), ...)): as saídas são as faixas que param nessa etapa agora.
-FUNNEL = (
-    ('playlist', 'Na playlist', (('ja_tenho', 'já no computador'), ('revisar', 'para revisar'), ('pulada', 'puladas'))),
-    ('a_baixar', 'A baixar', (('nao_procurada', 'ainda não procuradas'),)),
-    ('procuradas', 'Procuradas', (
-        ('rebuscando', 'voltaram para a busca'), ('nao_achada', 'não achadas, nova busca agendada'),
-        ('erro_busca', 'erro na busca, nova tentativa agendada'), ('nao_achada_fim', 'não achadas em 7 dias'))),
-    ('achadas', 'Achadas', (
-        ('baixando', 'baixando agora'), ('na_fila', 'na fila'), ('fila_parada', 'em fila parada'),
-        ('falhou', 'falharam, nova busca agendada'), ('falhou_fim', 'falharam por 7 dias'),
-        ('erro', 'com erro'))),
-    ('baixadas', 'Baixadas', ()),
+# Balanço da playlist: já no computador + baixadas + faltam = total. Cada faixa conta uma vez só, e o
+# que falta é dividido pelo que vai acontecer com a faixa. (grupo, rótulo, ((saída, rótulo), ...))
+MISSING = (
+    ('andamento', 'Em andamento', (
+        ('baixando', 'baixando agora'), ('na_fila', 'na fila'), ('fila_parada', 'em fila parada'))),
+    ('busca', 'Esperando busca', (
+        ('nao_procurada', 'ainda não procuradas'), ('rebuscando', 'voltaram para a busca'),
+        ('nao_achada', 'não achadas até agora'), ('falhou', 'com download que falhou'),
+        ('erro_busca', 'com erro na busca'))),
+    ('paradas', 'Paradas, dependem de você', (
+        ('revisar', 'para revisar'), ('nao_achada_fim', 'não achadas em 7 dias'),
+        ('falhou_fim', 'falharam por 7 dias'), ('erro', 'com erro'), ('pulada', 'puladas'))),
 )
 
 _REVIEW_LABEL = {'sem_artista': 'Revisar: sem artista', 'video_longo': 'Revisar: vídeo longo (set?)',
                  'sem_duracao': 'Revisar: sem duração', 'versao_mixada': 'Revisar versão'}
+
+
+# Em que parte do balanço cada situação entra. A Analytics usa as mesmas contas do painel.
+PART = {'baixada': 'baixadas', 'ja_tenho': 'ja_tenho', **{part: key for key, _, parts in MISSING for part, _ in parts}}
 
 
 def track_record(track, progress):
@@ -72,7 +75,7 @@ def classify(record):
 
 
 def funnel_exit(record):
-    """Onde a faixa está parada no funil agora ('baixada' = chegou ao fim). Uma faixa, uma saída."""
+    """Situação da faixa no balanço ('baixada', 'ja_tenho' ou o motivo de ainda faltar). Uma faixa, uma saída."""
     record = record or {}
     status, group = record.get('status', 'pending'), classify(record)[0]
     if status in ('transfer_failed', 'validation_failed'):   # foi achada; o que falhou foi o arquivo
@@ -86,15 +89,15 @@ def funnel_exit(record):
     return {'pronta': 'baixada', 'revisao': 'revisar'}.get(group, group)
 
 
-def funnel(exits):
-    """Etapas do funil a partir da contagem de saídas de todas as faixas da lista."""
-    remaining, stages = sum(exits.values()), []
-    for key, label, leaks in FUNNEL:
-        stages.append({'id': key, 'rotulo': label, 'valor': remaining,
-                       'saidas': [{'id': leak, 'rotulo': text, 'valor': exits[leak]}
-                                  for leak, text in leaks if exits[leak]]})
-        remaining -= sum(exits[leak] for leak, _ in leaks)
-    return stages
+def balance(exits):
+    """O balanço a partir da contagem de saídas de todas as faixas da lista."""
+    groups = []
+    for key, label, parts in MISSING:
+        items = [{'id': part, 'rotulo': text, 'valor': exits[part]} for part, text in parts if exits[part]]
+        if items:
+            groups.append({'id': key, 'rotulo': label, 'valor': sum(item['valor'] for item in items), 'saidas': items})
+    total, have, done = sum(exits.values()), exits['ja_tenho'], exits['baixada']
+    return {'total': total, 'ja_tenho': have, 'baixadas': done, 'faltam': total - have - done, 'grupos': groups}
 
 
 def _read(path, default):
@@ -161,7 +164,7 @@ def playlist_state(root, now, worker=None):
         candidate = record.get('candidate') or {}
         tracks.append({
             'posicao': track['position'], 'titulo': track.get('title'), 'artistas': track.get('artists_display'),
-            'duracao': track.get('duration_display'), 'grupo': group, 'rotulo': label, 'saida': leak,
+            'duracao': track.get('duration_display'), 'grupo': group, 'rotulo': label, 'saida': leak, 'parte': PART[leak],
             'status': record.get('status', 'pending'), 'tentativas_rebusca': retries,
             'proxima_busca': retry_at, 'formato': candidate.get('format'),
             'bytes': record.get('bytes_transferred') or 0, 'tamanho': candidate.get('size'),
@@ -229,7 +232,7 @@ def playlist_state(root, now, worker=None):
             'revisao': groups['revisao'], 'puladas': groups['pulada'], 'ja_tenho': groups['ja_tenho'],
             'voce_tem': groups['pronta'] + groups['ja_tenho'],
         },
-        'funil': funnel(exits),
+        'balanco': balance(exits),
         'segmentos': [{'id': key, 'rotulo': label, 'valor': segments[key]} for key, label in SEGMENTS],
         'proxima_rebusca': next_retry,
         'faixas': tracks,
