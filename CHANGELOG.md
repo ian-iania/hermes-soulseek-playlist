@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 1.6.0
+
+- **Log de eventos**: cada playlist passa a guardar, com data e hora, tudo o que acontece com ela em `eventos.jsonl`: entrada, buscas (texto, duração, respostas), faixa achada, download pedido, começado, concluído ou que falhou, troca de usuário, novas tentativas e rodadas. As quedas e voltas do Soulseek ficam em `eventos-soulseek.jsonl`, na pasta do app.
+- Botão **Baixar histórico**: planilha CSV da playlist, para analisar o desempenho.
+- Vale também para as playlists que já existem, sem atualizar nada nelas; o passado é montado com as datas que o app já guardava e marcado como `reconstruido`.
+- Quem grava é o painel, não o código que baixa: um erro no log não atrapalha os downloads.
+
 ## 1.5.0
 
 - **Funil da playlist**: no lugar dos oito blocos e da barra colorida, o painel mostra "Você já tem X de Y" e as etapas Na playlist → A baixar → Procuradas → Achadas → Baixadas. Cada etapa é a anterior menos as saídas escritas embaixo dela, então a conta sempre fecha. Clicar em uma saída filtra a lista.

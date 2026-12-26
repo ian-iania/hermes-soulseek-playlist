@@ -790,6 +790,48 @@ class AtualizarListaServerTests(ServerFixture, unittest.TestCase):
         self.assertEqual(self.imported, [])
 
 
+class EventosTests(WorkerFixture, ServerFixture, unittest.TestCase):
+    def names(self, root):
+        return [e['evento'] for e in painel.eventos.read(root)]
+
+    def test_rodada_fica_no_log_com_o_que_o_runner_fez(self):
+        root = make_playlist(self.base, 'Roda', ['pending'], authorized=True)
+        worker, _ = self.worker(self.base)
+
+        def popen(command, **kwargs):   # um runner qualquer, até de versão antiga: só grava o progresso
+            (root / 'progresso.json').write_text(json.dumps({'tracks': {'1': {
+                'position': 1, 'spotify_id': 'id1', 'status': 'completed_verified', 'verified_at': time.time()}}}))
+            return FakeProcess(command)
+        worker.popen = popen
+        self.cycle_at(worker, NOW)
+        self.assertEqual(sorted(self.names(root)), ['baixada', 'rodada_comecou', 'rodada_terminou'])
+        geral = painel.eventos.read(self.base, painel.eventos.SOULSEEK_FILE)
+        self.assertEqual([e['evento'] for e in geral], ['soulseek_conectou'])
+        self.api.logged = False
+        self.cycle_at(worker, NOW + 100)
+        self.cycle_at(worker, NOW + 200)
+        geral = painel.eventos.read(self.base, painel.eventos.SOULSEEK_FILE)
+        self.assertEqual([e['evento'] for e in geral], ['soulseek_conectou', 'soulseek_desconectou'])
+
+    def test_erro_no_log_nao_para_os_downloads(self):
+        make_playlist(self.base, 'Roda', ['pending'], authorized=True)
+        worker, runs = self.worker(self.base)
+        quebrado = mock.Mock(side_effect=OSError('disco cheio'))
+        with mock.patch.multiple(painel.eventos, observe=quebrado, record=quebrado, record_general=quebrado):
+            self.cycle_at(worker, NOW)
+            self.assertEqual(self.call('POST', '/api/iniciar', {'pasta': 'Minha'})[0], 200)
+        self.assertEqual(runs, ['Roda'])
+
+    def test_cliques_entram_no_log_e_o_csv_e_entregue(self):
+        for path in ('/api/iniciar', '/api/pausar', '/api/rebuscar'):
+            self.assertEqual(self.call('POST', path, {'pasta': 'Minha'})[0], 200)
+        self.assertEqual(self.names(self.root)[:3], ['downloads_ligados', 'pausada', 'rebusca_pedida'])
+        status, data = self.call('GET', '/api/eventos.csv?pasta=Minha')
+        self.assertEqual(status, 200)
+        self.assertIn('rebusca_pedida', data.decode('utf-8-sig'))
+        self.assertEqual(self.call('GET', '/api/eventos.csv?pasta=../x')[0], 404)
+
+
 class PaginaTests(unittest.TestCase):
     def test_import_warns_that_nothing_was_downloaded_and_points_to_the_button(self):
         html = (Path(__file__).parent / 'painel' / 'index.html').read_text(encoding='utf-8')

@@ -31,6 +31,7 @@ import biblioteca_local  # noqa: E402
 import atualizar_regras  # noqa: E402
 import compartilhamento  # noqa: E402
 import edicoes  # noqa: E402
+import eventos  # noqa: E402
 import excluir_playlist  # noqa: E402
 import nomes_alternativos  # noqa: E402
 import painel_estado  # noqa: E402
@@ -44,6 +45,7 @@ import runner  # noqa: E402
 PORT = 5031
 MIN_GAP_SECONDS = 30          # intervalo mínimo entre duas execuções da mesma playlist
 SLSKD_CHECK_SECONDS = 20
+EVENT_SECONDS = 2             # de quanto em quanto tempo o log olha o progresso durante uma rodada
 MAX_BODY = 64 * 1024
 INDEX = HERE / 'painel' / 'index.html'
 AJUDA = HERE / 'painel' / 'ajuda.html'
@@ -67,6 +69,15 @@ def now():
 def log(message):
     stamp = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
     print(f'{stamp} {message}', file=sys.stderr, flush=True)
+
+
+def registrar(function, *args, **data):
+    """Grava no log de eventos. O log é um extra: nenhum erro nele pode parar o app."""
+    try:
+        return function(*args, **data)
+    except Exception as exc:
+        log(f'log de eventos: {type(exc).__name__}: {exc}')
+        return None
 
 
 def playlists(base):
@@ -98,6 +109,7 @@ class Worker(threading.Thread):
         self.current, self.process, self.last_cycle, self.last_error = None, None, None, None
         self.last_run, self._api = {}, None
         self.slskd = {'online': False, 'logado': False, 'verificado_em': None}
+        self.logado_no_log = None
         self.liberado = False   # o usuário soltou a conta Soulseek de propósito (slskd desligado)
         self.shares_config = shares_config   # slskd.yml onde gravar as pastas compartilhadas (None: não mexe)
         self.compartilhar_pendente = False
@@ -126,6 +138,12 @@ class Worker(threading.Thread):
                 self._api = None  # a chave pode ter mudado; relê na próxima vez
         if state['online'] and self.liberado:
             self.liberado = False   # alguém religou o slskd (por exemplo, abrindo o app): voltou a usar a conta
+        if state['logado'] != self.logado_no_log:   # só as mudanças; a primeira leitura também conta
+            self.logado_no_log = state['logado']
+            registrar(eventos.record_general, self.base,
+                      'soulseek_conectou' if state['logado'] else 'soulseek_desconectou',
+                      motivo=None if state['logado'] else 'liberado_pelo_usuario' if self.liberado
+                      else 'sem_login' if state['online'] else 'slskd_fora_do_ar')
         self.slskd = state
         return state
 
@@ -199,6 +217,7 @@ class Worker(threading.Thread):
                 palpites.update(root)
             except Exception as exc:
                 log(f'{root.name}: palpites: {type(exc).__name__}')
+            registrar(eventos.observe, root)
             if not is_active(root):
                 continue
             try:
@@ -294,6 +313,15 @@ class Worker(threading.Thread):
         log_path = operations / ('painel-runner-' + datetime.date.today().strftime('%Y%m%d') + '.log')
         command = [self.python, str(root / 'app' / 'runner.py'), '--root', str(root), '--download']
         self.current = root.name
+        registrar(eventos.observe, root)   # o que mudou antes da rodada (rebusca, edição) entra antes dela
+        registrar(eventos.record, root, 'rodada_comecou')
+        started, code, finished = now(), None, threading.Event()
+
+        def watch():
+            while not finished.wait(EVENT_SECONDS):
+                registrar(eventos.observe, root)
+        watcher = threading.Thread(target=watch, daemon=True, name='eventos')
+        watcher.start()
         try:
             with log_path.open('a', encoding='utf-8') as stream:
                 stream.write(f'\n== {datetime.datetime.now().astimezone().isoformat(timespec="seconds")}\n')
@@ -304,6 +332,11 @@ class Worker(threading.Thread):
                 self.last_error = f'{root.name}: runner terminou com código {code} (veja {log_path.name})'
                 log(self.last_error)
         finally:
+            finished.set()
+            watcher.join()
+            registrar(eventos.observe, root)
+            registrar(eventos.record, root, 'rodada_terminou', duracao_s=round(now() - started, 1),
+                      detalhes={'codigo': code})
             self.process, self.current = None, None
             self.last_run[root.name] = now()
 
@@ -452,6 +485,7 @@ class Painel:
             result = self.importer(self.base, body.get('link'), destino)
             pasta = result.get('pasta') if isinstance(result, dict) else None
             if pasta and painel_estado.is_playlist(self.base / pasta):   # já tenho alguma no computador?
+                registrar(eventos.imported, self.base / pasta, detalhes={'faixas': result.get('faixas')})
                 result['biblioteca'] = self.conferir_biblioteca(self.base / pasta)
             if self.worker:
                 self.worker.wake.set()   # compartilha a pasta nova no próximo ciclo
@@ -509,14 +543,17 @@ class Painel:
                             status='downloads_authorized_in_painel', authorized_at=now())
             runner.atomic_json(criteria_path, criteria)
             (root / 'PARAR').unlink(missing_ok=True)
+            registrar(eventos.record, root, 'downloads_ligados')
         elif path == '/api/pausar':
             (root / 'PARAR').write_text('Pausado pelo painel.\n', encoding='utf-8')
+            registrar(eventos.record, root, 'pausada')
         elif path == '/api/rebuscar':
             positions = body.get('posicoes') or 'todas'
             if positions != 'todas' and not (isinstance(positions, list) and positions and
                                              all(isinstance(p, int) and p > 0 for p in positions)):
                 raise ValueError('posicoes deve ser "todas" ou uma lista de números')
             retry_policy.request(root, positions)
+            registrar(eventos.record, root, 'rebusca_pedida', detalhes={'posicoes': positions})
         elif path == '/api/atualizar-regras':
             result = atualizar_regras.update(root, APP_DIR, playlist_import.find_template(self.base))
             if self.worker:
@@ -525,6 +562,8 @@ class Painel:
         elif path == '/api/atualizar-lista':
             result = atualizar_lista.update(root, fetch=self.lista_fetch,
                                             api=self.worker.api() if self.worker else None)
+            registrar(eventos.record, root, 'lista_atualizada',
+                      detalhes={key: result.get(key) for key in ('novas', 'sairam', 'voltaram')})
             if result.get('novas') or result.get('voltaram'):   # as que entraram: já tenho no computador?
                 result['biblioteca'] = self.conferir_biblioteca(root)
             if self.worker:
@@ -558,6 +597,7 @@ class Painel:
                 raise ValueError('Diga se os arquivos do disco também devem ser apagados.')
             result = excluir_playlist.delete(self.base, root, body['apagar_arquivos'],
                                              api=self.worker.api() if self.worker else None)
+            registrar(eventos.record_general, self.base, 'playlist_excluida', detalhes={'nome': result['nome']})
             log(f"playlist excluída: {result['nome']} ({result['arquivos_apagados']} arquivo(s) apagado(s))")
             if self.worker:
                 self.worker.wake.set()
@@ -680,6 +720,10 @@ def make_handler(painel):
                     self.send(200, (FONTES / name).read_bytes(), FONTE_ARQUIVOS[name])
                 elif url.path == '/api/playlist':
                     self.send(200, painel.playlist(parse_qs(url.query).get('pasta', [''])[0]))
+                elif url.path == '/api/eventos.csv':
+                    root = painel.root(parse_qs(url.query).get('pasta', [''])[0])
+                    registrar(eventos.observe, root)
+                    self.send(200, eventos.to_csv(root), 'text/csv; charset=utf-8')
                 else:
                     self.send(404, {'erro': 'Não encontrado'})
             except LookupError as exc:
