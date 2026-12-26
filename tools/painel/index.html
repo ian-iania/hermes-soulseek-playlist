@@ -942,7 +942,7 @@ function desenharBiblioteca() {
   document.getElementById('bib-ativo').checked = b.ativo;
   document.getElementById('bib-lista').replaceChildren(...(b.pastas.length ? b.pastas.map(p => el('li', {}, el('code', {}, p),
     (b.pastas_ausentes || []).includes(p) ? el('span', { style: 'color:var(--serious);font-size:12.5px' }, ' sem acesso agora (HD desconectado ou sem permissão?) ') : null,
-    el('button', { type: 'button', class: 'small perigo', onclick: () => mudarBiblioteca({ acao: 'remover', caminho: p }) }, 'Remover')))
+    el('button', { type: 'button', class: 'small perigo', style: 'white-space:nowrap;flex:none', onclick: () => mudarBiblioteca({ acao: 'remover', caminho: p }) }, 'Remover')))
     : [el('li', { class: 'ajuda' }, 'Nenhuma pasta. Adicione a pasta onde ficam as suas músicas.')]));
   document.getElementById('bib-playlists').textContent = b.pastas_playlists.length
     ? 'Sempre conferidas também: as pastas de entrega das suas playlists (' + b.pastas_playlists.length + ').' : '';
