@@ -321,5 +321,52 @@ class RealAudioTests(Base):
         self.assertEqual(records['3']['local_lower_quality']['motivo'], 'MP3 128 kbps')
 
 
+class DiscoExternoTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.hd = self.home / 'HD'
+        touch(self.hd / 'Backup' / 'Underworld - Beautiful Burnout.wav')
+        bl.change_config('adicionar', str(self.hd), self.config)
+
+    def run_check(self, **kwargs):
+        return bl.check(self.root, base=self.base, config_path=self.config, validator=self.validator, **kwargs)
+
+    def record(self):
+        return json.loads((self.root / 'progresso.json').read_text())['tracks']['1']
+
+    def test_acha_no_hd_e_conta_so_o_que_faltava(self):
+        first, second = self.run_check(), self.run_check()
+        self.assertEqual((first['faltavam'], first['achadas_agora']), (3, 1))
+        self.assertEqual((second['faltavam'], second['achadas_agora'], second['ja_tenho']), (2, 0, 1))
+        self.assertIn('faltava(m), entre 1 arquivos de música: achei 1.', bl.describe_search(first))
+
+    def test_hd_desconectado_nao_devolve_a_faixa_para_a_busca(self):
+        self.run_check()
+        self.hd.rename(self.home / 'desconectado')
+        result = self.run_check()
+        self.assertEqual((result['voltaram_para_busca'], result['pastas_ausentes']), (0, [str(self.hd)]))
+        self.assertEqual(self.record()['status'], 'exists_in_other_library')
+        self.assertIn('HD desconectado?', bl.describe_search(result))
+
+    def test_arquivo_apagado_com_o_hd_ligado_volta_para_a_busca(self):
+        self.run_check()
+        (self.hd / 'Backup' / 'Underworld - Beautiful Burnout.wav').unlink()
+        self.assertEqual(self.run_check()['voltaram_para_busca'], 1)
+        self.assertEqual(self.record()['status'], 'pending')
+
+    def test_varredura_cortada_nao_desfaz_marca_de_arquivo_que_existe(self):
+        self.run_check()
+        with mock.patch.object(bl, 'scan', return_value=({}, {'arquivos': 9, 'completa': False})):
+            self.assertEqual(self.run_check()['voltaram_para_busca'], 0)
+
+    def test_volume_do_macos_fora_da_configuracao(self):
+        self.assertTrue(bl._unreachable('/Volumes/NaoExiste123/a/b.wav', []))
+        self.assertFalse(bl._unreachable(str(self.music / 'a.wav'), []))
+
+    def test_achada_mas_ainda_nao_pedida_tambem_e_conferida(self):
+        self.assertTrue(bl.eligible(TRACKS[0], {'status': 'ready_pending'}))
+        self.assertFalse(bl.eligible(TRACKS[0], {'status': 'queued', 'batch_id': 'b'}))
+
+
 if __name__ == '__main__':
     unittest.main()

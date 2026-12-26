@@ -41,12 +41,12 @@ AUDIO_FORMATS = {'wav': 'WAV', 'flac': 'FLAC', 'aif': 'AIFF', 'aiff': 'AIFF', 'm
 SKIP_SUFFIXES = ('.app', '.musiclibrary', '.photoslibrary', '.tvlibrary', '.imovielibrary', '.fcpbundle',
                  '.logicx', '.band', '.bundle', '.framework', '.plugin', '.vst', '.vst3', '.component')
 MAX_FILES = 300_000            # teto de arquivos de áudio vistos numa conferência
-MAX_SECONDS = 120              # teto de tempo da varredura
+MAX_SECONDS = 300              # teto de tempo da varredura (HD externo com backup é lento)
 TRACK_NUMBER = re.compile(r'^\d{1,3}\s+(?=\S)')
 MAX_COPIES = 5                 # caminhos guardados por faixa (o melhor primeiro)
 # Estados em que a faixa ainda vai ser buscada e pode ser trocada por "já tenho".
 ELIGIBLE = {'pending', 'dry_run', 'notfound', 'search_error', 'transfer_failed', 'validation_failed',
-            'local_conflict', 'not_selected'}
+            'local_conflict', 'not_selected', 'ready_pending'}
 
 
 # Configuração ---------------------------------------------------------------
@@ -98,6 +98,26 @@ def change_config(action, value=None, path=None):
     else:
         raise ValueError('Ação desconhecida')
     return save_config(config, path)
+
+
+def _present(folder):
+    try:
+        return Path(folder).is_dir()
+    except OSError:   # disco com problema ou sem permissão
+        return False
+
+
+def missing_folders(config):
+    """Pastas da configuração que não estão acessíveis agora (HD desconectado, pasta renomeada)."""
+    return [folder for folder in config['pastas'] if not _present(folder)]
+
+
+def _unreachable(path, missing):
+    """O arquivo está num lugar que não dá para olhar agora? Então não dá para dizer que ele sumiu."""
+    path = Path(path)
+    if any(Path(folder) in path.parents for folder in missing):
+        return True
+    return path.parts[1:2] == ('Volumes',) and len(path.parts) > 3 and not _present(Path(*path.parts[:3]))
 
 
 def playlist_folders(base):
@@ -333,7 +353,9 @@ def check(root, base=None, config_path=None, validator=None, now=None, positions
               and eligible(t, (records or {}).get(str(t['position'])))]
     summary = {'ativo': True, 'conferidas': len(tracks), 'ja_tenho': 0, 'qualidade_menor': 0,
                'voltaram_para_busca': 0, 'arquivos_no_computador': 0, 'varredura_completa': True,
-               'pastas': [str(f) for f in folders]}
+               'pastas': [str(f) for f in folders], 'pastas_ausentes': missing_folders(config),
+               'faltavam': sum((records or {}).get(str(t['position']), {}).get('external_library_source') != SOURCE
+                               for t in tracks), 'achadas_agora': 0}
     if not tracks:
         return summary
     # Parte demorada, sem o lock: varrer e conferir o áudio dos arquivos que casam pelo nome.
@@ -371,7 +393,13 @@ def check(root, base=None, config_path=None, validator=None, now=None, positions
                 for stale in ('next_retry_at', 'retry_exhausted', 'local_lower_quality', 'error_type'):
                     record.pop(stale, None)
                 summary['ja_tenho'] += 1
+                summary['achadas_agora'] += not had_mark
             else:
+                path = record.get('local_path') or ''
+                if had_mark and (_unreachable(path, summary['pastas_ausentes'])
+                                 or (not stats['completa'] and Path(path).is_file())):
+                    summary['ja_tenho'] += 1   # HD desconectado ou varredura cortada: a marca fica
+                    continue
                 if had_mark:   # o arquivo sumiu ou mudou: volta para a busca
                     _clear_mark(record)
                     record['status'] = 'pending'
@@ -433,6 +461,27 @@ def download_anyway(root, position, now=None):
     finally:
         lock.__exit__(None, None, None)
     return {'ok': True}
+
+
+def describe_search(summary):
+    """O que a procura das faixas que faltavam encontrou, para "Atualizar lista" e "Conferir no computador"."""
+    if not summary or not summary.get('ativo', True):
+        return 'A procura no computador está desligada (botão "Biblioteca", no topo).'
+    missing, found = summary.get('faltavam', 0), summary.get('achadas_agora', 0)
+    if not missing:
+        parts = ['Nenhuma faixa em falta para procurar no computador.']
+    else:
+        parts = [f"Procurei no computador {missing} faixa(s) que faltava(m), entre {summary.get('arquivos_no_computador', 0)} "
+                 'arquivos de música: ' + (f'achei {found}.' if found else 'não achei nenhuma.')]
+    if summary.get('qualidade_menor'):
+        parts.append(f"{summary['qualidade_menor']} existe(m) só em qualidade menor e continua(m) na busca.")
+    if summary.get('voltaram_para_busca'):
+        parts.append(f"{summary['voltaram_para_busca']} não está(ão) mais no computador e voltou(aram) para a busca.")
+    if summary.get('pastas_ausentes'):
+        parts.append('Não consegui olhar: ' + ', '.join(summary['pastas_ausentes']) + ' (HD desconectado?).')
+    if not summary.get('varredura_completa', True):
+        parts.append('São arquivos demais para uma vez só: a procura parou no limite. Escolha pastas menores em "Biblioteca".')
+    return ' '.join(parts)
 
 
 def describe(summary):

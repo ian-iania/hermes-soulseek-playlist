@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 1.9.0
+
+- **Atualizar lista também procura no disco**: além de ler a playlist de novo, procura no computador todas as faixas que ainda faltam, nas pastas do botão **Biblioteca**. Antes só fazia isso quando entrava faixa nova. Se a playlist não puder ser lida (privada, sem internet), a procura no disco é feita mesmo assim.
+- O aviso diz quantas faixas foram procuradas, entre quantos arquivos, e quantas foram achadas.
+- **HD externo**: com o HD desconectado, ou se a varredura for cortada pelo limite de tempo, as faixas já achadas continuam marcadas em vez de voltar para a busca. A tela Biblioteca mostra a pasta que não está acessível. O limite de tempo subiu de 2 para 5 minutos.
+
 ## 1.8.0
 
 - **Histórico recuperado**: o log de eventos é completado com o que o slskd já tinha gravado de cada download antigo: hora exata do pedido, do começo e do fim, velocidade, usuário e motivo da falha. A Analytics passa a mostrar espera, velocidade e falhas do passado. Só entram os downloads que dá para ligar com certeza a uma faixa.
