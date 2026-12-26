@@ -260,7 +260,7 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
 <dialog id="dlg-biblioteca">
   <form method="dialog" id="form-biblioteca">
     <h3 style="margin:0 0 6px">Músicas que você já tem</h3>
-    <div class="ajuda">Quando uma playlist entra (ou a lista é atualizada), o app procura cada faixa nestas pastas. Se achar a mesma faixa, ela aparece como <strong>Já tenho no computador</strong>, com o caminho do arquivo, e não é baixada de novo. As regras são as mesmas usadas no Soulseek: mesmo título e versão no nome do arquivo, artista no nome ou na pasta, duração conferida no áudio e qualidade conferida no arquivo (sem perda ou MP3 320). Arquivo em qualidade menor não conta: a faixa é baixada e o painel avisa. O app só lê estas pastas; nunca move nem apaga nada nelas.</div>
+    <div class="ajuda">Quando uma playlist entra, e sempre que você clica em <strong>Atualizar lista</strong>, o app procura nestas pastas, e em tudo o que está dentro delas, cada faixa que ainda falta. Serve HD externo: se ele estiver desconectado, as faixas já achadas nele continuam marcadas. Se achar a mesma faixa, ela aparece como <strong>Já tenho no computador</strong>, com o caminho do arquivo, e não é baixada de novo. As regras são as mesmas usadas no Soulseek: mesmo título e versão no nome do arquivo, artista no nome ou na pasta, duração conferida no áudio e qualidade conferida no arquivo (sem perda ou MP3 320). Arquivo em qualidade menor não conta: a faixa é baixada e o painel avisa. O app só lê estas pastas; nunca move nem apaga nada nelas.</div>
     <label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="bib-ativo" style="width:auto"> <span>Conferir o computador antes de baixar (recomendado)</span></label>
     <div class="ajuda">Pastas conferidas:</div>
     <ul id="bib-lista" style="margin:6px 0 6px;padding-left:0;list-style:none"></ul>
@@ -479,12 +479,14 @@ async function atualizarLista(pasta, confirmar) {
     '• Faixas novas entram no fim da lista e são buscadas.\n' +
     '• Faixas que já estão prontas não são tocadas, mesmo que tenham saído da playlist.\n' +
     '• Faixas que saíram e ainda não foram baixadas deixam de ser buscadas.\n' +
+    '• As que ainda faltam são procuradas no seu computador, nas pastas do botão "Biblioteca". Achou, não baixa.\n' +
     '• Um backup é guardado dentro da pasta da playlist.\n\n' +
     'Se uma rodada estiver em andamento, clique em Pausar antes.')) return;
-  try { const r = await api('/api/atualizar-lista', { pasta });
-    aviso(resumoAtualizacao(r) + (r.biblioteca && r.biblioteca.mensagem && r.biblioteca.ja_tenho ? ' ' + r.biblioteca.mensagem : ''));
+  aviso('Lendo a playlist e procurando no computador as faixas que faltam…');
+  try { const r = await api('/api/atualizar-lista', { pasta }), b = r.biblioteca || {};
+    aviso(resumoAtualizacao(r) + ' ' + (b.erro || b.procura || ''));
     ultimaChave = ''; await atualizar(); }
-  catch (e) { alert(e.message); }
+  catch (e) { alert(e.message); ultimaChave = ''; await atualizar(); }
 }
 
 function desenharDetalhe() {
@@ -640,7 +642,7 @@ async function baixarMesmoAssim(f) {
 async function conferirComputador(ev, pasta) {
   const botao = ev && ev.target;
   if (botao) { botao.disabled = true; botao.textContent = 'Conferindo…'; }
-  try { const r = await api('/api/conferir-biblioteca', { pasta }); aviso(r.mensagem || 'Conferência feita.'); ultimaChave = ''; await atualizar(); }
+  try { const r = await api('/api/conferir-biblioteca', { pasta }); aviso(r.procura || r.mensagem || 'Conferência feita.'); ultimaChave = ''; await atualizar(); }
   catch (e) { alert(e.message); }
   finally { if (botao) { botao.disabled = false; botao.textContent = 'Conferir no computador'; } }
 }
@@ -939,7 +941,8 @@ function desenharBiblioteca() {
   const b = (estado && estado.biblioteca) || { ativo: true, pastas: [], pastas_playlists: [] };
   document.getElementById('bib-ativo').checked = b.ativo;
   document.getElementById('bib-lista').replaceChildren(...(b.pastas.length ? b.pastas.map(p => el('li', {}, el('code', {}, p),
-    el('button', { type: 'button', class: 'small perigo', onclick: () => mudarBiblioteca({ acao: 'remover', caminho: p }) }, 'Remover')))
+    (b.pastas_ausentes || []).includes(p) ? el('span', { style: 'color:var(--serious);font-size:12.5px' }, ' sem acesso agora (HD desconectado ou sem permissão?) ') : null,
+    el('button', { type: 'button', class: 'small perigo', style: 'white-space:nowrap;flex:none', onclick: () => mudarBiblioteca({ acao: 'remover', caminho: p }) }, 'Remover')))
     : [el('li', { class: 'ajuda' }, 'Nenhuma pasta. Adicione a pasta onde ficam as suas músicas.')]));
   document.getElementById('bib-playlists').textContent = b.pastas_playlists.length
     ? 'Sempre conferidas também: as pastas de entrega das suas playlists (' + b.pastas_playlists.length + ').' : '';

@@ -784,6 +784,20 @@ class AtualizarListaServerTests(ServerFixture, unittest.TestCase):
         status, _ = self.call('POST', '/api/atualizar-lista', {'pasta': 'Sp'}, headers={'X-Painel': ''})
         self.assertNotEqual(status, 200)
 
+    def test_atualizar_sempre_procura_no_disco_mesmo_sem_faixa_nova_ou_sem_a_fonte(self):
+        achou = {'ativo': True, 'procura': 'Procurei: achei 1.'}
+        with mock.patch.object(self.painel, 'conferir_biblioteca', return_value=achou) as conferir:
+            self.fresh = lambda: (self.fresh_catalog([1, 2]), {})
+            status, result = self.call('POST', '/api/atualizar-lista', {'pasta': 'Sp'})
+            self.assertEqual((status, result['novas'], result['biblioteca']), (200, 0, achou))
+            def broken():
+                raise playlist_import.ImportacaoError('A playlist está privada.')
+            self.fresh = broken
+            status, result = self.call('POST', '/api/atualizar-lista', {'pasta': 'Sp'})
+        self.assertEqual((status, conferir.call_count), (400, 2))
+        self.assertIn('privada', result['erro'])
+        self.assertIn('achei 1', result['erro'])
+
     def test_importing_an_existing_playlist_offers_the_update_instead_of_duplicating(self):
         status, result = self.call('POST', '/api/importar', {'link': 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M', 'destino': '/x'})
         self.assertEqual((status, result['ok'], result['existente']), (200, False, 'Sp'))
@@ -954,7 +968,7 @@ class BibliotecaServerTests(ServerFixture, unittest.TestCase):
         self.assertFalse(self.call('GET', '/api/estado')[1]['biblioteca']['ativo'])
         status, result = self.call('POST', '/api/importar', {'link': 'L', 'destino': str(self.base)})
         self.assertEqual(result['biblioteca'], {'ativo': False, 'conferidas': 0, 'ja_tenho': 0, 'qualidade_menor': 0,
-                                                'voltaram_para_busca': 0, 'mensagem': ''})
+                                                'voltaram_para_busca': 0, 'mensagem': '', 'procura': painel.biblioteca_local.describe_search({'ativo': False})})
 
     def test_folder_picker_for_the_library_has_its_own_prompt(self):
         asked = []
