@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 1.7.0
+
+- **Página Analytics** (botão no topo do painel, ou `http://127.0.0.1:5031/analytics`), para todas as playlists ou uma só, em 7, 30, 90 dias ou tudo: total e baixadas, tempo médio e mediano, ranking dos usuários do Soulseek que mais enviam (músicas, entregas, espera, velocidade), baixadas por dia e por hora, motivos das falhas, em que tentativa a música chegou e um resumo por playlist, com quem a criou.
+- O topo do painel quebra em duas linhas em janelas menores, em vez de cortar o botão **+ Nova playlist**.
+- O log de eventos passa a dizer de qual usuário foi cada download que falhou, e registra quando o app abriu.
+
 ## 1.6.0
 
 - **Log de eventos**: cada playlist passa a guardar, com data e hora, tudo o que acontece com ela em `eventos.jsonl`: entrada, buscas (texto, duração, respostas), faixa achada, download pedido, começado, concluído ou que falhou, troca de usuário, novas tentativas e rodadas. As quedas e voltas do Soulseek ficam em `eventos-soulseek.jsonl`, na pasta do app.

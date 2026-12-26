@@ -832,6 +832,20 @@ class EventosTests(WorkerFixture, ServerFixture, unittest.TestCase):
         self.assertEqual(self.call('GET', '/api/eventos.csv?pasta=../x')[0], 404)
 
 
+class AnalyticsServerTests(ServerFixture, unittest.TestCase):
+    def test_metricas_filtros_e_pagina(self):
+        status, data = self.call('GET', '/api/analytics?dias=30')
+        self.assertEqual((status, data['agora_na_lista']['faixas'], data['dias']), (200, 2, 30))
+        self.assertEqual(self.call('GET', '/api/analytics?pasta=Minha')[1]['dias'], None)
+        for bad in ('pasta=../x', 'dias=0', 'dias=abc', 'dias=99999'):
+            self.assertEqual(self.call('GET', '/api/analytics?' + bad)[0], 404)
+        status, html = self.call('GET', '/analytics')
+        self.assertEqual(status, 200)
+        self.assertNotIn(b'{{NOME}}', html)
+        self.assertNotIn(b'innerHTML', html)   # nome de usuário vem da rede: sempre como texto
+        self.assertIn('href="/analytics"', (Path(painel.__file__).parent / 'painel' / 'index.html').read_text(encoding='utf-8'))
+
+
 class PaginaTests(unittest.TestCase):
     def test_import_warns_that_nothing_was_downloaded_and_points_to_the_button(self):
         html = (Path(__file__).parent / 'painel' / 'index.html').read_text(encoding='utf-8')
