@@ -52,15 +52,18 @@ a.ajuda-link { color: var(--muted, inherit); font-size: 13px; margin-right: 4px;
 .aviso.acao { background: var(--surface); border: 2px solid var(--accent); color: var(--text); font-weight: 600; }
 .item .sub.falta { color: var(--accent); font-weight: 600; }
 .erro { background: var(--err-bg); color: var(--err-ink); }
-.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 8px 0 14px; }
-.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
-.tile .num { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
-.tile .rot { color: var(--muted); font-size: 12.5px; }
-.tile .extra { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
-.barra { display: flex; gap: 2px; height: 14px; border-radius: 4px; overflow: hidden; background: var(--line); }
-.barra span { display: block; height: 100%; min-width: 3px; }
-.legenda { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 18px; font-size: 12.5px; }
-.legenda span { display: inline-flex; align-items: center; gap: 6px; }
+.funil { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px 16px; margin: 8px 0 18px; }
+.funil h3 { font-size: 20px; margin: 0; font-weight: 600; }
+.funil .conta, .funil .nota { color: var(--muted); font-size: 12.5px; }
+.funil .nota { margin: 12px 0 0; }
+.etapa { display: grid; grid-template-columns: 96px minmax(0, 1fr) 44px; gap: 4px 12px; align-items: center; margin-top: 12px; }
+.etapa .rot { font-weight: 600; }
+.etapa .trilho { height: 18px; }
+.etapa .trilho span { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--progress); }
+.etapa .num { font-size: 18px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.saidas { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.saidas button { padding: 2px 8px; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+.saidas button.sel { border-color: var(--accent); color: var(--accent); }
 .filtros { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
 .filtros button.sel { border-color: var(--accent); color: var(--accent); }
 .filtros input { flex: 1; min-width: 160px; font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); }
@@ -332,7 +335,7 @@ const GROUP = {
   pronta: ['pronta', '✓'], baixando: ['andamento', '↓'], na_fila: ['andamento', '…'], fila_parada: ['andamento', '⏸'],
   procurando: ['andamento', '⌕'], aguardando_rebusca: ['aguardando_rebusca', '↻'], nao_encontrada: ['nao_encontrada', '✕'],
   revisao: ['revisao', '!'], pulada: ['pulada', '–'], ja_tenho: ['ja_tenho', '⌂'], erro: ['nao_encontrada', '✕'] };
-const FILTERS = [['todas', 'Todas'], ['pronta', 'Prontas'], ['ja_tenho', 'Já no computador'], ['andamento', 'Em andamento'],
+const FILTERS = [['todas', 'Todas'], ['pronta', 'Baixadas'], ['ja_tenho', 'Já no computador'], ['andamento', 'Em andamento'],
   ['aguardando_rebusca', 'Aguardando nova busca'], ['nao_encontrada', 'Não encontradas'], ['revisao', 'Revisar'], ['pulada', 'Puladas']];
 const SITUACAO = { baixando_agora: 'Baixando agora', ativa: 'Ativa', pausada: 'Pausada', nao_iniciada: 'Não iniciada' };
 let estado = null, selecionada = null, detalhe = null, filtro = 'todas', busca = '';
@@ -406,11 +409,38 @@ function desenharLista() {
     el('span', { class: 'nome' }, fonteBadge(p.fonte), p.nome),
     el('span', { class: 'sub' + (p.situacao === 'nao_iniciada' ? ' falta' : '') },
       p.situacao === 'nao_iniciada' ? `${p.indicadores.total} faixas · falta iniciar os downloads`
-        : `${p.indicadores.prontas}/${p.indicadores.total} prontas · ${SITUACAO[p.situacao]}`))));
+        : `você tem ${p.indicadores.voce_tem} de ${p.indicadores.total} · ${SITUACAO[p.situacao]}`))));
 }
 
-function tile(num, rot, extra) {
-  return el('div', { class: 'tile' }, el('div', { class: 'num' }, num), el('div', { class: 'rot' }, rot), extra ? el('div', { class: 'extra' }, extra) : null);
+const SAIDA_COR = { ja_tenho: 'var(--have)', revisar: 'var(--serious)', pulada: 'var(--skip)', nao_procurada: 'var(--skip)',
+  rebuscando: 'var(--progress)', nao_achada: 'var(--warning)', erro_busca: 'var(--warning)', nao_achada_fim: 'var(--critical)',
+  baixando: 'var(--progress)', na_fila: 'var(--progress)', fila_parada: 'var(--warning)', falhou: 'var(--warning)',
+  falhou_fim: 'var(--critical)', erro: 'var(--critical)' };
+const ETAPA_COR = { playlist: 'var(--skip)', baixadas: 'var(--good)' };
+function filtrarSaida(id) {
+  filtro = filtro === 'saida:' + id ? 'todas' : 'saida:' + id;   // clicar de novo desfaz
+  desenharDetalhe();
+  const botao = document.querySelector(`.saidas button[data-saida="${id}"]`);
+  if (botao) botao.focus();
+}
+function desenharFunil(d) {
+  const k = d.indicadores, nome = FONTE_NOME[d.fonte] || d.fonte, notas = [];
+  if (d.cortada) notas.push(`A playlist tem ${d.total_publico} faixas no ${nome}; só as 100 primeiras podem ser lidas de cada vez, e ${k.total} estão nesta lista.`);
+  if (d.excluidas) notas.push(`${d.excluidas} faixa(s) que você excluiu não entram na conta.`);
+  if (d.proxima_rebusca) notas.push('Próxima busca agendada: ' + hora(d.proxima_rebusca) + '.');
+  notas.push('O funil mostra a situação de agora: se um download falha e a faixa volta para a busca, ela sai de "Achadas". Clique em uma saída para ver as faixas.');
+  return el('div', { class: 'funil' },
+    el('h3', {}, `Você já tem ${k.voce_tem} de ${k.total}`),
+    el('div', { class: 'conta' }, `${k.prontas} baixada(s) pelo app + ${k.ja_tenho} que já estava(m) no computador`),
+    ...d.funil.map(e => el('div', { class: 'etapa' },
+      el('span', { class: 'rot' }, e.rotulo),
+      el('div', { class: 'trilho', 'aria-hidden': 'true' }, el('span', { style: `width:${k.total ? 100 * e.valor / k.total : 0}%` +
+        (ETAPA_COR[e.id] ? ';background:' + ETAPA_COR[e.id] : '') })),
+      el('span', { class: 'num' }, e.valor),
+      e.saidas.length ? el('div', { class: 'saidas' }, ...e.saidas.map(s => el('button', { type: 'button', 'data-saida': s.id,
+        class: filtro === 'saida:' + s.id ? 'sel' : '', 'aria-pressed': String(filtro === 'saida:' + s.id),
+        onclick: () => filtrarSaida(s.id) }, dot(SAIDA_COR[s.id]), `−${s.valor} ${s.rotulo}`))) : null)),
+    el('p', { class: 'nota' }, notas.join(' ')));
 }
 
 let toastTimer = null;
@@ -491,16 +521,10 @@ function desenharDetalhe() {
   if (d.situacao === 'nao_iniciada') avisos.push(el('div', { class: 'aviso acao' },
     'Esta playlist ainda não começou a baixar. Confira a lista abaixo (edite ou exclua o que não for música) e clique em "Iniciar downloads" para o app procurar e baixar as faixas. ',
     el('button', { type: 'button', class: 'mais-ajuda', onclick: () => abrirAjuda('passos') }, 'Como funciona?')));
-  if (d.cortada) avisos.push(el('div', { class: 'aviso' }, d.fonte === 'youtube'
-    ? `O YouTube entrega os 100 primeiros vídeos da página: ${k.total} de ${d.total_publico} foram importados.`
-    : `O Spotify só entrega as 100 primeiras faixas: ${k.total} de ${d.total_publico} foram importadas.`));
   if (!d.regras_novas) avisos.push(el('div', { class: 'aviso' }, 'Esta playlist usa as regras antigas: não entrega em MP3 320, não aceita todos os formatos sem perda e não faz buscas extras nem consulta catálogos. O botão "Atualizar para as regras novas" muda isso, com backup.'));
   if (d.indisponiveis) avisos.push(el('div', { class: 'aviso' }, d.indisponiveis === 1
     ? '1 vídeo da playlist está indisponível no YouTube (removido ou bloqueado aqui) e ficou de fora.'
     : `${d.indisponiveis} vídeos da playlist estão indisponíveis no YouTube (removidos ou bloqueados aqui) e ficaram de fora.`));
-  if (k.ja_tenho) avisos.push(el('div', { class: 'aviso' }, `${k.ja_tenho} faixa(s) já estão no seu computador e não serão baixadas de novo. ` +
-    'Use o filtro "Já no computador" para ver onde está cada arquivo. ',
-    el('button', { type: 'button', class: 'mais-ajuda', onclick: () => { filtro = 'ja_tenho'; desenharDetalhe(); } }, 'Ver quais')));
   const menores = d.faixas.filter(f => f.qualidade_menor_local && f.grupo !== 'ja_tenho').length;
   if (menores) avisos.push(el('div', { class: 'aviso' }, `${menores} faixa(s) estão no computador só em qualidade menor (abaixo de MP3 320 ou com perda) e serão baixadas na qualidade certa.`));
   const comPalpite = d.faixas.filter(f => f.palpite).length;
@@ -519,21 +543,6 @@ function desenharDetalhe() {
     'Os downloads estão parados porque o Soulseek não está conectado. Causa mais comum: a mesma conta aberta em outro programa Soulseek ou em outro computador. Feche o outro programa e clique em "Reconectar" no topo do painel. ',
     el('a', { href: 'https://github.com/ian-iania/hermes-soulseek-playlist/blob/main/docs/PROBLEMAS.md', target: '_blank', rel: 'noopener noreferrer' }, 'Mais ajuda')));
 
-  const segs = d.segmentos.filter(s => s.valor > 0);
-  const barra = el('div', { class: 'barra', role: 'img', 'aria-label': segs.map(s => `${s.rotulo}: ${s.valor}`).join(', ') },
-    ...segs.map(s => el('span', { title: `${s.rotulo}: ${s.valor}`, style: `flex:${s.valor};background:${SEG_COLOR[s.id]}` })));
-  const legenda = el('div', { class: 'legenda' }, ...d.segmentos.map(s => el('span', {}, dot(SEG_COLOR[s.id]), `${s.rotulo} ${s.valor}`)));
-
-  const tiles = el('div', { class: 'tiles' },
-    tile(k.prontas, 'Prontas', `de ${k.total} faixas`),
-    tile(k.baixando, 'Baixando agora'),
-    tile(k.na_fila, 'Na fila', k.fila_parada ? `${k.fila_parada} sem resposta` : null),
-    tile(k.procurando, 'Ainda não buscadas'),
-    tile(k.voltaram_fila, 'Voltaram à fila', 'depois de uma falha'),
-    tile(k.aguardando_rebusca, 'Aguardando nova busca', d.proxima_rebusca ? 'próxima: ' + hora(d.proxima_rebusca) : null),
-    tile(k.nao_encontradas, 'Não encontradas', 'após 7 dias de tentativas'),
-    tile(k.revisao, 'Revisar', 'editar ou excluir'));
-
   const filtros = el('div', { class: 'filtros' }, ...FILTERS.map(([id, rot]) => el('button', { class: 'small' + (filtro === id ? ' sel' : ''),
     onclick: () => { filtro = id; desenharDetalhe(); } }, rot)),
     el('input', { type: 'search', placeholder: 'Buscar faixa ou artista', value: busca,
@@ -550,7 +559,7 @@ function desenharDetalhe() {
     ...(d.biblioteca_conferida ? [el('div', { class: 'destino' }, 'Conferida com o computador em ' + dataHora(d.biblioteca_conferida.em) +
       ` (${d.biblioteca_conferida.arquivos_no_computador} arquivos de música vistos` +
       (d.biblioteca_conferida.varredura_completa === false ? ', varredura interrompida pelo limite' : '') + ')')] : []),
-    ...avisos, el('div', { class: 'acoes' }, ...botoes), tiles, barra, legenda, filtros, el('div', { id: 'tabela' }));
+    ...avisos, el('div', { class: 'acoes' }, ...botoes), desenharFunil(d), filtros, el('div', { id: 'tabela' }));
   desenharTabela();
 }
 
@@ -571,7 +580,7 @@ function desenharTabela() {
   const alvo = document.getElementById('tabela');
   if (!alvo || !detalhe) return;
   const termo = busca.trim().toLocaleLowerCase('pt-BR');
-  const linhas = detalhe.faixas.filter(f => (filtro === 'todas' || GROUP[f.grupo][0] === filtro) &&
+  const linhas = detalhe.faixas.filter(f => (filtro === 'todas' || (filtro.startsWith('saida:') ? 'saida:' + f.saida === filtro : (GROUP[f.grupo] || ['nao_encontrada'])[0] === filtro)) &&
     (!termo || `${f.titulo} ${f.artistas}`.toLocaleLowerCase('pt-BR').includes(termo)));
   const tbody = el('tbody', {}, ...linhas.map(f => {
     const [seg, icone] = GROUP[f.grupo] || ['nao_encontrada', '?'];

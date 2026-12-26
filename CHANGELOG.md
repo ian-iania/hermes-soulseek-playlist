@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 1.5.0
+
+- **Funil da playlist**: no lugar dos oito blocos e da barra colorida, o painel mostra "Você já tem X de Y" e as etapas Na playlist → A baixar → Procuradas → Achadas → Baixadas. Cada etapa é a anterior menos as saídas escritas embaixo dela, então a conta sempre fecha. Clicar em uma saída filtra a lista.
+- "Já no computador" passa a contar no total que você tem, no funil e na barra da esquerda.
+- Correções na contagem: "Voltaram à fila" contava faixas que já estavam em outros blocos, e "Ainda não buscadas" incluía faixas já buscadas que voltaram para a busca. Agora cada faixa conta uma vez só.
+- Só o painel mudou: busca, downloads e playlists existentes ficam como estão.
+
 ## 1.4.1
 
 - Correção: no macOS, as pastas atrás de um atalho (como `/var`, que aponta para `/private/var`) passavam a aparecer pelo caminho "resolvido". Agora o painel e o **Mostrar no Finder** usam o caminho como você o conhece. Isso fazia 5 testes falharem durante a instalação da 1.4.0 no Mac; o app funcionava, mas o instalador mostrava as falhas.

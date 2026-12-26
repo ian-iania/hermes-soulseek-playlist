@@ -118,7 +118,7 @@ body.aj-avulsa { margin: 0; background: #f6f6f4; }
   <li>Clique em <strong>+ Nova playlist</strong>, cole o link e escolha a pasta onde as músicas prontas devem ficar. O painel mostra se o link é do Spotify ou do YouTube.</li>
   <li>Clique em <strong>Importar</strong>. O app lê a lista (sem precisar entrar na sua conta) e avisa que <strong>nada foi baixado ainda</strong>.</li>
   <li>Clique em <strong>Iniciar downloads</strong>. Se preferir conferir antes, escolha "Conferir a lista primeiro": a playlist fica na barra da esquerda como "falta iniciar os downloads" e o botão azul fica no alto da página dela.</li>
-  <li>Acompanhe pelo painel. As faixas vão de "Ainda não buscada" até "Pronta" (veja os estados abaixo). Você pode fechar a aba do navegador: o app continua trabalhando enquanto o Mac estiver ligado.</li>
+  <li>Acompanhe pelo painel. As faixas vão de "Ainda não procurada" até "Baixada" (veja os estados abaixo). Você pode fechar a aba do navegador: o app continua trabalhando enquanto o Mac estiver ligado.</li>
 </ol>
 <h3>Depois de começar</h3>
 <ul>
@@ -255,14 +255,23 @@ body.aj-avulsa { margin: 0; background: #f6f6f4; }
   <text x="865" y="188" text-anchor="middle" font-size="11" fill="var(--aj-muted)">espera você editar ou excluir</text>
 </svg>
 </figure>
+<p>No alto de cada playlist, o <strong>funil</strong> mostra quantas faixas chegaram a cada etapa. Cada etapa é a anterior menos as saídas escritas embaixo dela, então a conta sempre fecha. Clique em uma saída para ver só aquelas faixas.</p>
+<table>
+  <tr><th>Etapa do funil</th><th>Significa</th></tr>
+  <tr><td>Na playlist</td><td>Todas as faixas da lista, menos as que você excluiu.</td></tr>
+  <tr><td>A baixar</td><td>O que sobra depois de tirar as que você já tem no computador, as que esperam a sua revisão e as puladas.</td></tr>
+  <tr><td>Procuradas</td><td>Já foram buscadas no Soulseek pelo menos uma vez. As que não foram achadas são buscadas de novo sozinhas: 30 min, 1 h, 2 h, 4 h e depois a cada 6 h, por 7 dias.</td></tr>
+  <tr><td>Achadas</td><td>Alguém tem o arquivo certo: está baixando, na fila ou o download falhou e vai ser tentado de novo.</td></tr>
+  <tr><td>Baixadas</td><td>Conferidas e já na sua pasta.</td></tr>
+</table>
 <table>
   <tr><th>No painel</th><th>Significa</th></tr>
-  <tr><td><span class="bola" style="background:var(--aj-good)"></span>Prontas</td><td>Baixadas, conferidas e já na sua pasta.</td></tr>
+  <tr><td><span class="bola" style="background:var(--aj-good)"></span>Baixadas</td><td>Conferidas e já na sua pasta.</td></tr>
   <tr><td><span class="bola" style="background:#12a4a0"></span>Já tenho no computador</td><td>A música já estava no seu Mac: mesma faixa, mesma versão e qualidade boa (sem perda ou MP3 320). Não é baixada. O painel mostra o caminho do arquivo, com os botões <strong>Mostrar no Finder</strong> e <strong>Baixar mesmo assim</strong>.</td></tr>
   <tr><td><span class="bola" style="background:var(--aj-accent)"></span>Baixando agora / Na fila</td><td>Em andamento. "Sem resposta" é quem tem a música e ainda não liberou o envio. Se ninguém começar a enviar em <strong>30 minutos</strong> e outra pessoa tiver o mesmo arquivo, o app troca de usuário sozinho (quem parou vai para o fim da lista por 24 horas).</td></tr>
-  <tr><td><span class="bola" style="background:var(--aj-accent)"></span>Ainda não buscadas</td><td>Esperando a vez de procurar.</td></tr>
+  <tr><td><span class="bola" style="background:var(--aj-accent)"></span>Ainda não procuradas</td><td>Esperando a vez de procurar.</td></tr>
   <tr><td><span class="bola" style="background:var(--aj-warn)"></span>Aguardando nova busca</td><td>Não deu certo agora. O app tenta de novo sozinho, com intervalos cada vez maiores: 30 min, 1 h, 2 h, 4 h e depois a cada 6 h.</td></tr>
-  <tr><td><span class="bola" style="background:var(--aj-warn)"></span>Voltaram à fila</td><td>Falharam antes e estão sendo tentadas de novo.</td></tr>
+  <tr><td><span class="bola" style="background:var(--aj-accent)"></span>Voltaram para a busca</td><td>Falharam antes e estão sendo procuradas de novo. O número ao lado do ↻ em cada faixa diz quantas vezes.</td></tr>
   <tr><td><span class="bola" style="background:var(--aj-crit)"></span>Não encontradas</td><td>Ninguém tinha a música em 7 dias de tentativas. O botão <strong>Rebuscar agora</strong> tenta de novo.</td></tr>
   <tr><td><span class="bola" style="background:var(--aj-serious)"></span>Revisar</td><td>O app não buscou a faixa por dúvida: título ambíguo, sem artista, vídeo longo demais ou que não é música. Edite ou exclua.</td></tr>
   <tr><td><span class="bola" style="background:var(--aj-skip)"></span>Puladas / Saiu da playlist</td><td>Faixas que você pulou, ou que foram tiradas da playlist original depois da importação. O arquivo já pronto continua na pasta.</td></tr>

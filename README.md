@@ -123,14 +123,24 @@ O botão roxo **? Como usar**, no topo do painel, abre um guia ilustrado dentro 
 5. Quando a playlist ganhar músicas novas, abra-a no painel e clique em **Atualizar lista**: o app lê a playlist de novo e acrescenta só as faixas novas ao fim da fila, sem mexer nas que já estão prontas.
 6. Em qualquer faixa ainda não pronta, **Editar** corrige artista e título (a faixa volta para a fila e é buscada com o novo nome) e **Excluir** tira a faixa da lista. Para excluir, digite a palavra `excluir` e aperte **Enter**; arquivos já prontos no disco não são apagados.
 
+No alto de cada playlist, o **funil** mostra quantas faixas chegaram a cada etapa. Cada etapa é a anterior menos as saídas escritas embaixo dela; clique em uma saída para ver só aquelas faixas.
+
+| Etapa do funil | Significa |
+| --- | --- |
+| Na playlist | Todas as faixas da lista, menos as que você excluiu. |
+| A baixar | O que sobra depois de tirar as que você já tem no computador, as que esperam a sua revisão e as puladas. |
+| Procuradas | Já foram buscadas no Soulseek pelo menos uma vez. As que não foram achadas são buscadas de novo sozinhas: 30 min, 1 h, 2 h, 4 h e depois a cada 6 h, por 7 dias. |
+| Achadas | Alguém tem o arquivo certo: está baixando, na fila ou o download falhou e vai ser tentado de novo. |
+| Baixadas | Conferidas e já na sua pasta. |
+
 | No painel | Significa |
 | --- | --- |
-| Prontas | Baixadas, conferidas e já na sua pasta |
+| Baixadas | Conferidas e já na sua pasta |
 | Já tenho no computador | A música já estava no seu Mac (mesma faixa, mesma versão, qualidade boa); não é baixada. O painel mostra onde está o arquivo |
 | Baixando agora / Na fila | Em andamento; "sem resposta" é quem tem a música e ainda não liberou o envio |
-| Ainda não buscadas | Esperando a vez de procurar |
+| Ainda não procuradas | Esperando a vez de procurar |
 | Aguardando nova busca | Não deu certo agora; o app tenta de novo sozinho |
-| Voltaram à fila | Falharam antes e estão sendo tentadas de novo |
+| Voltaram para a busca | Falharam antes e estão sendo procuradas de novo |
 | Não encontradas | Ninguém tinha a música nos 7 dias de tentativas |
 | Saiu da playlist | A faixa foi tirada da playlist original depois da importação; deixa de ser buscada (o arquivo já pronto continua na pasta) |
 | Revisar | O app não buscou a faixa: título ambíguo ("Mixed") ou, no YouTube, sem artista, vídeo longo demais (provável set) ou vídeo que não é música. Edite ou exclua |
@@ -250,7 +260,7 @@ Cinco testes usam o ffmpeg real (`SOULSEEK_FFMPEG`, a cópia em `~/.local/opt/so
 
 ### Atualizar para uma versão nova
 
-Versão atual: **1.4.1** (veja o [CHANGELOG](CHANGELOG.md)).
+Versão atual: **1.5.0** (veja o [CHANGELOG](CHANGELOG.md)).
 
 Quem instalou pela linha única cola a **mesma linha** de novo no Terminal: ela baixa o código mais novo e troca o app (o antigo vai para `~/Music/Soulseek-Playlist/tools/.backup-<data>`); playlists, músicas, conta Soulseek e token do Discogs ficam como estão. Quem instalou pelo git roda `git pull` e `bash instalar.sh --atualizar --abrir`. Depois, o painel mostra **Atualizar para as regras novas** nas playlists antigas, que continuam com a cópia do código que receberam até o usuário pedir.
 
