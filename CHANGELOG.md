@@ -3,6 +3,7 @@
 ## 1.7.0
 
 - **Página Analytics** (botão no topo do painel, ou `http://127.0.0.1:5031/analytics`), para todas as playlists ou uma só, em 7, 30, 90 dias ou tudo: total e baixadas, tempo médio e mediano, ranking dos usuários do Soulseek que mais enviam (músicas, entregas, espera, velocidade), baixadas por dia e por hora, motivos das falhas, em que tentativa a música chegou e um resumo por playlist, com quem a criou.
+- O topo do painel quebra em duas linhas em janelas menores, em vez de cortar o botão **+ Nova playlist**.
 - O log de eventos passa a dizer de qual usuário foi cada download que falhou, e registra quando o app abriu.
 
 ## 1.6.0
