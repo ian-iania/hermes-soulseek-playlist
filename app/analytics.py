@@ -2,8 +2,8 @@
 
 Duas fontes, porque cada uma sabe uma coisa:
 - progresso.json: o que foi baixado, de quem, quando e em que tentativa. Vale para todo o passado.
-- eventos.jsonl: espera, transferência e falhas. Só existe desde que o log foi ligado; por isso os
-  números que dependem dele vêm com a quantidade de casos e com `log_desde`.
+- eventos.jsonl: espera, transferência e falhas, ao vivo ou recuperados do slskd (recuperar.py). Os
+  números que dependem dele vêm com a quantidade de casos e com `log_desde`, o download mais antigo.
 
 Nada aqui grava nem altera dados.
 """
@@ -29,7 +29,7 @@ def _times(values):
 
 
 def _reason(event):
-    if event['evento'] == 'trocou_de_usuario':
+    if event['evento'] in ('trocou_de_usuario', 'download_cancelado'):
         return 'Fila parada: o usuário não começou a enviar'
     if event['evento'] == 'arquivo_reprovado':
         return 'Arquivo reprovado na conferência'
@@ -47,15 +47,21 @@ def attempts(events):
     result, current = [], None
     for event in events:
         name = event['evento']
-        if event['origem'] == 'reconstruido':
-            continue
         if name == 'download_pedido':
             current = {'usuario': event.get('usuario'), 'tamanho': event.get('tamanho'), 'pedido': event['ts'],
-                       'comecou': None, 'fim': None, 'desfecho': None, 'motivo': None}
+                       'comecou': None, 'terminou': None, 'velocidade': None, 'fim': None, 'desfecho': None, 'motivo': None}
             result.append(current)
         elif name == 'download_comecou' and current:
             current['comecou'] = event['ts']
-        elif name in _FAILURES:
+        elif name == 'transferencia_terminou':
+            target = next((a for a in reversed(result) if a['terminou'] is None and a['usuario'] == event.get('usuario')
+                           and a['pedido'] <= event['ts'] + 5), None)
+            if target:   # o outro usuário entregou; a conferência do arquivo ainda pode reprovar
+                target.update(terminou=event['ts'], velocidade=event.get('velocidade'))
+        elif name == 'download_cancelado' and event.get('motivo') != 'fila_remota_parada':
+            if current and current['desfecho'] is None:
+                current.update(desfecho='cancelado', fim=event['ts'])
+        elif name in _FAILURES or name == 'download_cancelado':
             # pelo usuário: dois pedidos podem ser notados na mesma olhada, antes das falhas deles
             target = next((a for a in result if a['desfecho'] is None and a['usuario'] == event.get('usuario')), None)
             if target:
@@ -67,6 +73,9 @@ def attempts(events):
                 current.update(desfecho='falhou', fim=event['ts'], motivo='Fila parada: o usuário não começou a enviar')
             else:   # quem desistiu fomos nós, não o outro usuário
                 current.update(desfecho='cancelado', fim=event['ts'])
+    for item in result:   # chegou inteiro e nada disse que foi reprovado: o usuário entregou
+        if item['terminou'] and item['desfecho'] in (None, 'cancelado'):
+            item.update(desfecho='baixada', fim=item['terminou'])
     return result
 
 
@@ -133,7 +142,7 @@ def compute(base, roots, now, dias=None):
         mine = [item for item in mine if (item['ts'] or 0) >= since]
         by_track = defaultdict(list)
         for event in eventos.read(root):
-            if event['origem'] != 'reconstruido':
+            if event['evento'] == 'download_pedido':
                 log_start = min(log_start or event['ts'], event['ts'])
             if event['evento'] == 'busca' and event['ts'] >= since:
                 searches.append(event.get('duracao_s'))
@@ -172,9 +181,11 @@ def compute(base, roots, now, dias=None):
             if user:
                 user['entregues'] += 1
             if item['comecou']:
-                seconds = item['fim'] - item['comecou']
+                seconds = max(0, (item['terminou'] or item['fim']) - item['comecou'])
                 transfers.append(seconds)
-                if user and item['tamanho'] and seconds >= MIN_TRANSFER_SECONDS:
+                if user and item['velocidade']:
+                    user['velocidades'].append(item['velocidade'])
+                elif user and item['tamanho'] and seconds >= MIN_TRANSFER_SECONDS:
                     user['velocidades'].append(item['tamanho'] / seconds)
         elif item['desfecho'] == 'falhou':
             reasons[item['motivo']] += 1

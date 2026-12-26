@@ -10,6 +10,7 @@ vale também para as playlists antigas, e um erro aqui nunca atrapalha um downlo
 `origem` diz quanto confiar no horário:
 - exato: o horário veio do próprio registro (busca, arquivo conferido, clique no painel);
 - observado: o painel notou a mudança (durante uma rodada ele olha a cada 2 s);
+- recuperado: o horário exato veio do banco do slskd (ver recuperar.py);
 - reconstruido: evento anterior ao log, montado com as datas que o app já guardava.
 """
 
@@ -27,7 +28,7 @@ LOG_FILE = 'eventos.jsonl'
 STATE_FILE = 'eventos-estado.json'
 SOULSEEK_FILE = 'eventos-soulseek.jsonl'
 CSV_FIELDS = ('hora', 'ts', 'evento', 'origem', 'posicao', 'artistas', 'titulo', 'motivo', 'texto', 'duracao_s',
-              'respostas', 'candidatos', 'usuario', 'formato', 'tamanho', 'tentativa', 'para', 'detalhes')
+              'respostas', 'candidatos', 'usuario', 'formato', 'tamanho', 'velocidade', 'tentativa', 'para', 'detalhes')
 _FINAL = {'notfound': 'nao_achada', 'search_error': 'erro_na_busca', 'exists_in_other_library': 'ja_no_computador',
           'needs_review': 'para_revisar', 'skipped_by_user': 'pulada'}
 _ERRORS = {'transfer_failed': 'download_falhou', 'validation_failed': 'arquivo_reprovado',
