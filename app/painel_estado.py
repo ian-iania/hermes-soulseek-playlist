@@ -51,6 +51,10 @@ _REVIEW_LABEL = {'sem_artista': 'Revisar: sem artista', 'video_longo': 'Revisar:
                  'sem_duracao': 'Revisar: sem duração', 'versao_mixada': 'Revisar versão'}
 
 
+# Em que parte do balanço cada situação entra. A Analytics usa as mesmas contas do painel.
+PART = {'baixada': 'baixadas', 'ja_tenho': 'ja_tenho', **{part: key for key, _, parts in MISSING for part, _ in parts}}
+
+
 def track_record(track, progress):
     """Registro da faixa no progresso; antes da primeira rodada, o que o runner vai decidir."""
     record = progress.get(str(track['position']))
@@ -160,7 +164,7 @@ def playlist_state(root, now, worker=None):
         candidate = record.get('candidate') or {}
         tracks.append({
             'posicao': track['position'], 'titulo': track.get('title'), 'artistas': track.get('artists_display'),
-            'duracao': track.get('duration_display'), 'grupo': group, 'rotulo': label, 'saida': leak,
+            'duracao': track.get('duration_display'), 'grupo': group, 'rotulo': label, 'saida': leak, 'parte': PART[leak],
             'status': record.get('status', 'pending'), 'tentativas_rebusca': retries,
             'proxima_busca': retry_at, 'formato': candidate.get('format'),
             'bytes': record.get('bytes_transferred') or 0, 'tamanho': candidate.get('size'),

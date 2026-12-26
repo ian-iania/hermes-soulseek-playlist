@@ -340,8 +340,9 @@ const GROUP = {
   pronta: ['pronta', '✓'], baixando: ['andamento', '↓'], na_fila: ['andamento', '…'], fila_parada: ['andamento', '⏸'],
   procurando: ['andamento', '⌕'], aguardando_rebusca: ['aguardando_rebusca', '↻'], nao_encontrada: ['nao_encontrada', '✕'],
   revisao: ['revisao', '!'], pulada: ['pulada', '–'], ja_tenho: ['ja_tenho', '⌂'], erro: ['nao_encontrada', '✕'] };
-const FILTERS = [['todas', 'Todas'], ['pronta', 'Baixadas'], ['ja_tenho', 'Já no computador'], ['andamento', 'Em andamento'],
-  ['aguardando_rebusca', 'Aguardando nova busca'], ['nao_encontrada', 'Não encontradas'], ['revisao', 'Revisar'], ['pulada', 'Puladas']];
+// As mesmas partes do balanço, com os mesmos números.
+const FILTERS = [['todas', 'Todas'], ['ja_tenho', 'Já no computador'], ['baixadas', 'Baixadas'], ['andamento', 'Em andamento'],
+  ['busca', 'Esperando busca'], ['paradas', 'Paradas']];
 const SITUACAO = { baixando_agora: 'Baixando agora', ativa: 'Ativa', pausada: 'Pausada', nao_iniciada: 'Não iniciada' };
 let estado = null, selecionada = null, detalhe = null, filtro = 'todas', busca = '';
 
@@ -557,7 +558,7 @@ function desenharDetalhe() {
     el('a', { href: 'https://github.com/ian-iania/hermes-soulseek-playlist/blob/main/docs/PROBLEMAS.md', target: '_blank', rel: 'noopener noreferrer' }, 'Mais ajuda')));
 
   const filtros = el('div', { class: 'filtros' }, ...FILTERS.map(([id, rot]) => el('button', { class: 'small' + (filtro === id ? ' sel' : ''),
-    onclick: () => { filtro = id; desenharDetalhe(); } }, rot)),
+    onclick: () => { filtro = id; desenharDetalhe(); } }, `${rot} (${id === 'todas' ? d.faixas.length : d.faixas.filter(f => f.parte === id).length})`)),
     el('input', { type: 'search', placeholder: 'Buscar faixa ou artista', value: busca,
       oninput: e => { busca = e.target.value; desenharTabela(); } }));
 
@@ -593,7 +594,7 @@ function desenharTabela() {
   const alvo = document.getElementById('tabela');
   if (!alvo || !detalhe) return;
   const termo = busca.trim().toLocaleLowerCase('pt-BR');
-  const linhas = detalhe.faixas.filter(f => (filtro === 'todas' || (filtro.startsWith('saida:') ? 'saida:' + f.saida === filtro : (GROUP[f.grupo] || ['nao_encontrada'])[0] === filtro)) &&
+  const linhas = detalhe.faixas.filter(f => (filtro === 'todas' || (filtro.startsWith('saida:') ? 'saida:' + f.saida === filtro : f.parte === filtro)) &&
     (!termo || `${f.titulo} ${f.artistas}`.toLocaleLowerCase('pt-BR').includes(termo)));
   const tbody = el('tbody', {}, ...linhas.map(f => {
     const [seg, icone] = GROUP[f.grupo] || ['nao_encontrada', '?'];

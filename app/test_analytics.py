@@ -39,7 +39,10 @@ class AnalyticsTests(unittest.TestCase):
                                 {'status': 'exists_in_other_library'}], owner_display='Persival')
         b = self.playlist('B', [self.done('bia', T + 1100)])
         r = analytics.compute(self.base, [a, b], T + DAY)
-        self.assertEqual(r['agora_na_lista'], {'playlists': 2, 'faixas': 5, 'baixadas': 3, 'ja_tenho': 1, 'voce_tem': 4})
+        self.assertEqual(r['agora_na_lista'], {
+            'playlists': 2, 'faixas': 5, 'baixadas': 3, 'ja_tenho': 1, 'faltam': 1, 'voce_tem': 4, 'grupos': [
+                {'id': 'busca', 'rotulo': 'Esperando busca', 'valor': 1,
+                 'saidas': [{'id': 'nao_achada', 'rotulo': 'não achadas até agora', 'valor': 1}]}]})
         self.assertEqual(r['tempos']['ate_baixar'], {'media': 500, 'mediana': 300, 'casos': 3})
         self.assertEqual([(u['usuario'], u['musicas'], u['tentativas']) for u in r['usuarios']], [('ana', 2, 0), ('bia', 1, 0)])
         self.assertEqual((r['por_volta'], r['playlists'][0]['dono'], r['log_desde']), ([2, 0, 1, 0, 0], 'Persival', None))
@@ -79,6 +82,30 @@ class AnalyticsTests(unittest.TestCase):
                 ('soulseek_desconectou', 'slskd_fora_do_ar')]):
             eventos.record_general(self.base, name, T + index, motivo=reason)
         self.assertEqual(analytics.compute(self.base, [], T + 99)['quedas'], 1)
+
+    def test_tudo_soma_as_baixadas_e_bate_com_o_painel(self):
+        import painel_estado
+        roots = [self.playlist('A', [self.done('ana', T + 9), self.done(None, None), {'status': 'needs_review'}, {'status': 'queued'}]),
+                 self.playlist('B', [self.done('bia', T - 50), {'status': 'exists_in_other_library'}, {'status': 'notfound'}])]
+        r = analytics.compute(self.base, roots, T + 99)
+        geral, n = r['agora_na_lista'], r['periodo']['baixadas']
+        self.assertEqual((n, geral['baixadas']), (3, 3))
+        self.assertEqual(sum(u['musicas'] for u in r['usuarios']) + r['periodo']['sem_usuario'], n)
+        self.assertEqual(sum(f['valor'] for f in r['formatos']), n)
+        self.assertEqual(sum(r['por_volta']), n)
+        self.assertEqual(geral['ja_tenho'] + geral['baixadas'] + geral['faltam'], geral['faixas'])
+        for root, linha in zip(roots, r['playlists']):
+            b = painel_estado.playlist_state(root, T)['balanco']
+            self.assertEqual((linha['faixas'], linha['ja_tenho'], linha['baixadas'], linha['faltam']),
+                             (b['total'], b['ja_tenho'], b['baixadas'], b['faltam']))
+        for campo in ('faixas', 'ja_tenho', 'baixadas', 'faltam'):
+            self.assertEqual(sum(linha[campo] for linha in r['playlists']), geral[campo])
+
+    def test_arquivo_que_chegou_mas_foi_trocado_nao_conta_como_certo(self):
+        log = []
+        for i, name in enumerate(('ana', 'bia')):
+            log += [ev('download_pedido', T + i * 10, usuario=name), ev('transferencia_terminou', T + i * 10 + 5, usuario=name)]
+        self.assertEqual([a['desfecho'] for a in analytics.attempts(log)], ['falhou', 'baixada'])
 
     def test_vazio_nao_quebra(self):
         r = analytics.compute(self.base, [self.playlist('A', [])], T, 30)

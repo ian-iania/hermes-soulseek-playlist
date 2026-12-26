@@ -10,8 +10,10 @@ Regras:
   regrava esse campo a cada rodada, então ele diz quando foi a última conferência, não o download.
   A hora certa é o fim da transferência no slskd ou, sem ele, a do arquivo original. O valor antigo
   fica em `detalhes.conferida_em`;
-- um download só entra se der para dizer com certeza de qual faixa ele é (pelo lote, pela busca que
-  o originou ou, sem os dois, por usuário + arquivo que apareça em uma faixa só);
+- um download só entra se der para dizer com certeza de qual faixa ele é. O lote registrado na faixa
+  basta. Sem ele (voltas antigas, que o progresso esqueceu), vale a busca que o originou ou usuário +
+  arquivo, mas só dentro de uma volta que terminou e que teve pelo menos aquele número de tentativas:
+  outra instalação do app no mesmo slskd pode ter baixado o mesmo arquivo;
 - pode rodar quantas vezes for: o que já está no log (recuperado ou visto ao vivo) não entra de novo.
 
 `origem: recuperado` = horário exato, gravado pelo slskd. O que é deduzido (faixa achada ou não em
@@ -22,12 +24,14 @@ import contextlib
 import datetime
 import json
 import os
+import shutil
 import sqlite3
 from collections import defaultdict
 from pathlib import Path
 
 import eventos
 
+RULES = 2            # muda quando a regra de atribuição muda: o que foi recuperado é refeito uma vez
 LIVE_WINDOW = 900   # segundos: um evento ao vivo pode ter sido notado depois do fato
 _OUTCOMES = ('download_falhou', 'arquivo_reprovado', 'trocou_de_usuario', 'download_cancelado')
 _COLUMNS = ('Id', 'BatchId', 'SearchId', 'Username', 'Filename', 'Size', 'StateDescription', 'RequestedAt',
@@ -100,14 +104,33 @@ def _index(root, tracks):
     return batches, searches, files
 
 
+def _confirmed(records, entered, found):
+    """Tira os downloads sem lote conhecido que não cabem numa volta encerrada da faixa."""
+    kept, by_position = [], defaultdict(list)
+    for position, item, certain in found:
+        by_position[position].append((item, certain))
+    for position, items in by_position.items():
+        start = entered or 0
+        kept += [(position, item) for item, certain in items if certain]
+        for end, _, count, _, _ in _cycles(records.get(str(position)) or {})[:-1]:
+            sure = sum(certain and start <= item['pedido'] < end for item, certain in items)
+            guessed = [item for item, certain in items if not certain and start <= item['pedido'] < end]
+            start = end
+            if len(guessed) + sure <= count:
+                kept += [(position, item) for item in guessed]
+    return sorted(kept, key=lambda pair: pair[1]['pedido'])
+
+
 def assign(roots, items):
     """{pasta: [(posição, download)]} só com os downloads de dono certo, e a lista dos que sobraram."""
-    indexes = []
+    indexes, facts = [], {}
     for root in map(Path, roots):
         catalog = eventos._read(root / 'playlist.json', {}) or {}
         tracks = {int(track['position']): track for track in catalog.get('tracks') or []}
         indexes.append((root, _index(root, tracks)))
-    owned, orphans = defaultdict(list), []
+        facts[root] = ((eventos._read(root / 'progresso.json', {}) or {}).get('tracks') or {},
+                       eventos._timestamp(catalog.get('extracted_at')))
+    possible = defaultdict(list)
     for item in items:
         for level, key in enumerate((_key(item['BatchId']), _key(item['SearchId']), (item['Username'], item['Filename']))):
             found = set()
@@ -116,11 +139,11 @@ def assign(roots, items):
                     found |= {(root, position) for position in (index[level][key] if level == 2 else [index[level][key]])}
             if len(found) == 1:
                 root, position = found.pop()
-                owned[root].append((position, item))
+                possible[root].append((position, item, level == 0))
                 break
-        else:
-            orphans.append(item)
-    return owned, orphans
+    owned = {root: _confirmed(*facts[root], found) for root, found in possible.items()}
+    taken = {item['Id'] for pairs in owned.values() for _, item in pairs}
+    return owned, [item for item in items if item['Id'] not in taken]
 
 
 def _cycles(record):
@@ -177,11 +200,29 @@ def _fix_finish(root, records, log, by_position):
             event.update(ts=fixed['ts'], hora=fixed['hora'])
             changed += 1
     if changed:
-        path = root / eventos.LOG_FILE
-        partial = path.with_name(path.name + '.parcial')
-        partial.write_text(''.join(json.dumps(event, ensure_ascii=False) + '\n' for event in log), encoding='utf-8')
-        os.replace(partial, path)
+        _rewrite(root, log)
     return changed
+
+
+def _rewrite(root, log):
+    path = root / eventos.LOG_FILE
+    partial = path.with_name(path.name + '.parcial')
+    partial.write_text(''.join(json.dumps(event, ensure_ascii=False) + '\n' for event in log), encoding='utf-8')
+    os.replace(partial, path)
+
+
+def _start_over(root, log):
+    """Regra nova: tira o que a regra antiga recuperou ou deduziu. O que foi visto ao vivo não é tocado."""
+    kept = [event for event in log if event['origem'] != 'recuperado'
+            and not (event['origem'] == 'reconstruido' and event['evento'] in ('achada', 'nao_achada'))]
+    for event in kept:
+        details = event.get('detalhes') or {}
+        if event['evento'] == 'baixada' and event['origem'] == 'reconstruido' and 'conferida_em' in details:
+            original = eventos._event('baixada', eventos._timestamp(details['conferida_em']), 'reconstruido')
+            event.update(ts=original['ts'], hora=original['hora'], detalhes={})
+    shutil.copy2(root / eventos.LOG_FILE, root / f'eventos-antes-da-regra-{RULES}.jsonl')
+    _rewrite(root, kept)
+    return kept
 
 
 def complete(root, owned):
@@ -189,6 +230,11 @@ def complete(root, owned):
     root = Path(root)
     with eventos._lock:
         log = eventos.read(root)
+        state = eventos._read(root / eventos.STATE_FILE, None)
+        if isinstance(state, dict) and state.get('recuperacao') != RULES:
+            if any(event['origem'] == 'recuperado' for event in log):
+                log = _start_over(root, log)
+            eventos.atomic_json(root / eventos.STATE_FILE, dict(state, recuperacao=RULES))
         catalog = eventos._read(root / 'playlist.json', {}) or {}
         records = (eventos._read(root / 'progresso.json', {}) or {}).get('tracks') or {}
         tracks = {int(track['position']): track for track in catalog.get('tracks') or []}
