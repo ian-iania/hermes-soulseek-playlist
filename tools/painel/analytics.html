@@ -130,7 +130,7 @@ function desenhar(d) {
       cartao('Pedidos entregues', desfechos ? pct(ped.entregues / desfechos) : '—', desfechos ? `${N(ped.entregues)} de ${N(desfechos)} com desfecho` : 'ainda sem dados no log')),
     el('h2', {}, 'De quem vêm as músicas'),
     d.usuarios.length ? tabela([['Usuário do Soulseek'], ['Músicas'], ['Do total', 1], ['Playlists', 1, 'Em quantas playlists suas este usuário ajudou'],
-      ['Entregou', 1, 'Pedidos entregues sobre pedidos com desfecho, desde que o log existe'], ['Espera', 1, 'Mediana entre o pedido e o começo do envio'],
+      ['Entregou', 1, 'Pedidos entregues sobre pedidos com desfecho'], ['Espera', 1, 'Mediana entre o pedido e o começo do envio'],
       ['Velocidade', 1, 'Mediana da velocidade de envio'], ['Última', 1]],
       usuarios.map(u => el('tr', {}, el('td', { class: 'nome', title: u.usuario }, u.usuario),
         el('td', {}, el('span', { class: 'trilho', 'aria-hidden': 'true' }, el('i', { style: `width:${100 * u.musicas / topo}%` })), N(u.musicas)),
@@ -158,7 +158,7 @@ function desenhar(d) {
     tabela([['Playlist'], ['Criada por', 0, 'Dono da playlist no Spotify ou no YouTube'], ['Fonte'], ['Entrou', 1], ['Você tem', 1], ['Baixadas no período', 1], ['Tempo médio', 1], ['Última', 1]],
       d.playlists.map(l => el('tr', {}, el('td', { class: 'nome', title: l.nome }, l.nome), el('td', {}, l.dono || '—'), el('td', {}, l.fonte === 'youtube' ? 'YouTube' : 'Spotify'),
         n(dia(l.entrou)), n(`${N(l.baixadas + l.ja_tenho)} de ${N(l.faixas)}`), n(N(l.baixadas_no_periodo)), n(tempo(l.demora.media)), n(dia(l.ultima))))),
-    el('p', { class: 'sub' }, (d.log_desde ? `Falhas, espera, velocidade e "entregou" existem desde ${dia(d.log_desde)}, quando o log de eventos começou. ` : 'Falhas, espera, velocidade e "entregou" aparecem quando o log de eventos tiver dados. ') +
+    el('p', { class: 'sub' }, (d.log_desde ? `Falhas, espera, velocidade e "entregou" contam os downloads registrados desde ${dia(d.log_desde)}. ` : 'Falhas, espera, velocidade e "entregou" aparecem quando o log de eventos tiver dados. ') +
       'Totais, usuários e tempo até baixar valem para todo o passado. Com poucos casos, compare os usuários com cautela.')];
   corpo.replaceChildren(...secoes.filter(Boolean));
 }

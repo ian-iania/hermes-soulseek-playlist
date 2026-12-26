@@ -813,6 +813,16 @@ class EventosTests(WorkerFixture, ServerFixture, unittest.TestCase):
         geral = painel.eventos.read(self.base, painel.eventos.SOULSEEK_FILE)
         self.assertEqual([e['evento'] for e in geral], ['soulseek_conectou', 'soulseek_desconectou'])
 
+    def test_log_e_completado_ao_abrir_e_depois_da_rodada(self):
+        root = make_playlist(self.base, 'Roda', ['pending'], authorized=True)
+        worker, _ = self.worker(self.base)
+        worker.transfers_db = self.base / 'transfers.db'
+        with mock.patch.object(painel.recuperar, 'run', side_effect=[{'novos': {'Roda': 1}, 'sem_dono': 0}, OSError('x')]) as run:
+            worker.completar_log()
+            self.cycle_at(worker, NOW)   # o erro da recuperação não derruba a rodada
+        self.assertEqual([c.args[2] for c in run.call_args_list], [None, root])
+        self.assertIn('rodada_terminou', self.names(root))
+
     def test_erro_no_log_nao_para_os_downloads(self):
         make_playlist(self.base, 'Roda', ['pending'], authorized=True)
         worker, runs = self.worker(self.base)

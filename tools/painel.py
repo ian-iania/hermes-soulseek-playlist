@@ -39,6 +39,7 @@ import painel_estado  # noqa: E402
 import palpites  # noqa: E402
 import playlist_import  # noqa: E402
 import reconexao  # noqa: E402
+import recuperar  # noqa: E402
 import retry_policy  # noqa: E402
 import slskd_conta  # noqa: E402
 import runner  # noqa: E402
@@ -101,7 +102,7 @@ class Worker(threading.Thread):
     """Roda, uma playlist por vez, as re-buscas devidas e o runner com --download."""
 
     def __init__(self, base, interval=10, api_factory=None, popen=subprocess.Popen, python=sys.executable,
-                 conta=None, shares_config=None):
+                 conta=None, shares_config=None, transfers_db=None):
         super().__init__(daemon=True, name='worker')
         self.base, self.interval, self.popen, self.python = Path(base), interval, popen, python
         self.conta = conta or slskd_conta
@@ -114,6 +115,7 @@ class Worker(threading.Thread):
         self.logado_no_log = None
         self.liberado = False   # o usuário soltou a conta Soulseek de propósito (slskd desligado)
         self.shares_config = shares_config   # slskd.yml onde gravar as pastas compartilhadas (None: não mexe)
+        self.transfers_db = transfers_db     # histórico de downloads do slskd (None: não completa o log)
         self.compartilhar_pendente = False
         self.senha_recusada = False      # o Soulseek rejeitou a senha salva: não adianta tentar de novo
         self.senha_restaurada = False    # já tentou a cópia do Keychain nesta rodada
@@ -160,7 +162,20 @@ class Worker(threading.Thread):
         self.slskd = {'online': False, 'logado': False, 'verificado_em': now()}
         self.wake.set()
 
+    def completar_log(self, only=None):
+        """Põe no log os horários exatos que o slskd gravou: o passado ao abrir, e cada rodada quando ela acaba."""
+        if self.transfers_db is None:
+            return
+        roots = playlists(self.base)
+        if only is None:
+            for root in roots:
+                registrar(eventos.observe, root)   # as buscas antigas entram antes: a recuperação as usa
+        result = registrar(recuperar.run, roots, self.transfers_db, only)
+        if result and only is None and any(result['novos'].values()):
+            log(f"log de eventos: {sum(result['novos'].values())} evento(s) recuperado(s) do slskd")
+
     def run(self):
+        self.completar_log()
         while not self.stopping.is_set():
             try:
                 self.cycle()
@@ -339,6 +354,7 @@ class Worker(threading.Thread):
             registrar(eventos.observe, root)
             registrar(eventos.record, root, 'rodada_terminou', duracao_s=round(now() - started, 1),
                       detalhes={'codigo': code})
+            self.completar_log(root)
             self.process, self.current = None, None
             self.last_run[root.name] = now()
 
@@ -785,7 +801,8 @@ def main(argv=None):
     parser.add_argument('--port', type=int, default=PORT)
     parser.add_argument('--sem-worker', action='store_true', help='Só o painel, sem rodar downloads.')
     args = parser.parse_args(argv)
-    worker = None if args.sem_worker else Worker(args.base, shares_config=slskd_conta.CONFIG)
+    worker = None if args.sem_worker else Worker(args.base, shares_config=slskd_conta.CONFIG,
+                                                transfers_db=slskd_conta.CONFIG.parent / 'data' / 'transfers.db')
     painel = Painel(args.base, worker, port=args.port, shares_config=slskd_conta.CONFIG)
     server = ThreadingHTTPServer(('127.0.0.1', args.port), make_handler(painel))
     registrar(eventos.record_general, args.base, 'painel_abriu')
