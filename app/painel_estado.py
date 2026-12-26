@@ -11,15 +11,15 @@ import retry_policy
 
 # status técnico -> (grupo, rótulo)
 _GROUPS = {
-    'completed_verified': ('pronta', 'Pronta'),
+    'completed_verified': ('pronta', 'Baixada'),
     'downloading': ('baixando', 'Baixando'),
     'queued': ('na_fila', 'Na fila do outro usuário'),
     'enqueue_intent': ('na_fila', 'Entrando na fila'),
     'enqueue_unknown': ('na_fila', 'Confirmando fila'),
     'ready_pending': ('na_fila', 'Achada, esperando vaga'),
     'queued_pending': ('fila_parada', 'Fila parada (outro usuário sem resposta)'),
-    'pending': ('procurando', 'Ainda não buscada'),
-    'dry_run': ('procurando', 'Ainda não buscada'),
+    'pending': ('procurando', 'Ainda não procurada'),
+    'dry_run': ('procurando', 'Ainda não procurada'),
     'needs_review': ('revisao', 'Revisar versão'),
     'exists_in_other_library': ('ja_tenho', 'Já está na biblioteca'),
     'skipped_by_user': ('pulada', 'Pulada'),
@@ -33,6 +33,20 @@ SEGMENTS = (('pronta', 'Prontas'), ('ja_tenho', 'Já no computador'), ('andament
             ('aguardando_rebusca', 'Aguardando nova busca'),
             ('revisao', 'Revisar'), ('nao_encontrada', 'Não encontradas'), ('pulada', 'Puladas'))
 
+# Funil: cada etapa é a anterior menos as saídas dela, então a conta sempre fecha.
+# (etapa, rótulo, ((saída, rótulo), ...)): as saídas são as faixas que param nessa etapa agora.
+FUNNEL = (
+    ('playlist', 'Na playlist', (('ja_tenho', 'já no computador'), ('revisar', 'para revisar'), ('pulada', 'puladas'))),
+    ('a_baixar', 'A baixar', (('nao_procurada', 'ainda não procuradas'),)),
+    ('procuradas', 'Procuradas', (
+        ('rebuscando', 'voltaram para a busca'), ('nao_achada', 'não achadas, nova busca agendada'),
+        ('erro_busca', 'erro na busca, nova tentativa agendada'), ('nao_achada_fim', 'não achadas em 7 dias'))),
+    ('achadas', 'Achadas', (
+        ('baixando', 'baixando agora'), ('na_fila', 'na fila'), ('fila_parada', 'em fila parada'),
+        ('falhou', 'falharam, nova busca agendada'), ('falhou_fim', 'falharam por 7 dias'),
+        ('erro', 'com erro'))),
+    ('baixadas', 'Baixadas', ()),
+)
 
 _REVIEW_LABEL = {'sem_artista': 'Revisar: sem artista', 'video_longo': 'Revisar: vídeo longo (set?)',
                  'sem_duracao': 'Revisar: sem duração', 'versao_mixada': 'Revisar versão'}
@@ -55,6 +69,32 @@ def classify(record):
             return 'nao_encontrada', label + ' (desistiu após 7 dias)'
         return 'aguardando_rebusca', label
     return _GROUPS.get(status, ('erro', 'Erro: ' + status))
+
+
+def funnel_exit(record):
+    """Onde a faixa está parada no funil agora ('baixada' = chegou ao fim). Uma faixa, uma saída."""
+    record = record or {}
+    status, group = record.get('status', 'pending'), classify(record)[0]
+    if status in ('transfer_failed', 'validation_failed'):   # foi achada; o que falhou foi o arquivo
+        return 'falhou_fim' if record.get('retry_exhausted') else 'falhou'
+    if status in retry_policy.RETRYABLE:
+        if record.get('retry_exhausted'):
+            return 'nao_achada_fim'
+        return 'erro_busca' if status == 'search_error' else 'nao_achada'
+    if group == 'procurando':   # quem já falhou e voltou não é "ainda não procurada"
+        return 'rebuscando' if int(record.get('retry_count') or 0) else 'nao_procurada'
+    return {'pronta': 'baixada', 'revisao': 'revisar'}.get(group, group)
+
+
+def funnel(exits):
+    """Etapas do funil a partir da contagem de saídas de todas as faixas da lista."""
+    remaining, stages = sum(exits.values()), []
+    for key, label, leaks in FUNNEL:
+        stages.append({'id': key, 'rotulo': label, 'valor': remaining,
+                       'saidas': [{'id': leak, 'rotulo': text, 'valor': exits[leak]}
+                                  for leak, text in leaks if exits[leak]]})
+        remaining -= sum(exits[leak] for leak, _ in leaks)
+    return stages
 
 
 def _read(path, default):
@@ -87,7 +127,7 @@ def playlist_state(root, now, worker=None):
     catalog = _read(root / 'playlist.json', {})
     criteria = _read(root / 'criterios_busca.json', {})
     progress = (_read(root / 'progresso.json', {}) or {}).get('tracks') or {}
-    tracks, groups, requeued = [], Counter(), 0
+    tracks, groups, exits, requeued = [], Counter(), Counter(), 0
     next_retry = None
     pending = edicoes.pending_positions(root)
     guesses = palpites.load(root)
@@ -110,14 +150,18 @@ def playlist_state(root, now, worker=None):
         retries = int(record.get('retry_count') or 0)
         if retries and group in ACTIVE_GROUPS:
             requeued += 1
+            if group == 'procurando':
+                label = 'Voltou para a busca'
         retry_at = record.get('next_retry_at') if group == 'aguardando_rebusca' else None
         if retry_at and (next_retry is None or retry_at < next_retry):
             next_retry = retry_at
         groups[group] += 1
+        leak = funnel_exit(record)
+        exits[leak] += 1
         candidate = record.get('candidate') or {}
         tracks.append({
             'posicao': track['position'], 'titulo': track.get('title'), 'artistas': track.get('artists_display'),
-            'duracao': track.get('duration_display'), 'grupo': group, 'rotulo': label,
+            'duracao': track.get('duration_display'), 'grupo': group, 'rotulo': label, 'saida': leak,
             'status': record.get('status', 'pending'), 'tentativas_rebusca': retries,
             'proxima_busca': retry_at, 'formato': candidate.get('format'),
             'bytes': record.get('bytes_transferred') or 0, 'tamanho': candidate.get('size'),
@@ -183,7 +227,9 @@ def playlist_state(root, now, worker=None):
             'procurando': groups['procurando'], 'voltaram_fila': requeued,
             'aguardando_rebusca': groups['aguardando_rebusca'], 'nao_encontradas': segments['nao_encontrada'],
             'revisao': groups['revisao'], 'puladas': groups['pulada'], 'ja_tenho': groups['ja_tenho'],
+            'voce_tem': groups['pronta'] + groups['ja_tenho'],
         },
+        'funil': funnel(exits),
         'segmentos': [{'id': key, 'rotulo': label, 'valor': segments[key]} for key, label in SEGMENTS],
         'proxima_rebusca': next_retry,
         'faixas': tracks,

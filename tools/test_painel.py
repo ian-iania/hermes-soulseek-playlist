@@ -58,6 +58,33 @@ class EstadoTests(unittest.TestCase):
             labels = {t['posicao']: t['rotulo'] for t in state['faixas']}
             self.assertIn('desistiu', labels[7])
 
+    def test_funil_fecha_a_conta_com_todos_os_status(self):
+        statuses = list(painel_estado._GROUPS) + ['local_conflict', 'status_desconhecido']
+        for status in sorted(retry_policy.RETRYABLE):
+            statuses += [status, {'status': status, 'retry_exhausted': True}]
+        statuses.append({'status': 'pending', 'retry_count': 3})
+        with tempfile.TemporaryDirectory() as temp:
+            state = painel_estado.playlist_state(make_playlist(temp, statuses=statuses), NOW)
+        funil, k = state['funil'], state['indicadores']
+        self.assertEqual(funil[0]['valor'], len(statuses))
+        for atual, seguinte in zip(funil, funil[1:]):
+            self.assertEqual(atual['valor'] - sum(s['valor'] for s in atual['saidas']), seguinte['valor'])
+        self.assertEqual(funil[-1]['valor'], k['prontas'])
+        self.assertEqual(k['voce_tem'], k['prontas'] + k['ja_tenho'])
+        # clicar numa saída tem de mostrar exatamente o número escrito nela
+        for etapa in funil:
+            for saida in etapa['saidas']:
+                self.assertEqual(sum(f['saida'] == saida['id'] for f in state['faixas']), saida['valor'])
+
+    def test_funil_separa_nao_achada_de_falha_e_de_rebusca(self):
+        saida = painel_estado.funnel_exit
+        self.assertEqual(saida({'status': 'pending'}), 'nao_procurada')
+        self.assertEqual(saida({'status': 'pending', 'retry_count': 1}), 'rebuscando')
+        self.assertEqual(saida({'status': 'notfound'}), 'nao_achada')
+        self.assertEqual(saida({'status': 'transfer_failed'}), 'falhou')
+        self.assertEqual(saida({'status': 'validation_failed', 'retry_exhausted': True}), 'falhou_fim')
+        self.assertEqual(saida(None), 'nao_procurada')
+
     def test_new_playlist_has_work_and_finished_one_does_not(self):
         with tempfile.TemporaryDirectory() as temp:
             self.assertTrue(painel_estado.has_work(make_playlist(temp, 'Nova')))
