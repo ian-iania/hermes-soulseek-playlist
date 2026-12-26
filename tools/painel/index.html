@@ -505,6 +505,8 @@ function desenharDetalhe() {
   if (estado.biblioteca && estado.biblioteca.ativo) botoes.push(el('button', {
     title: 'Procura de novo no seu computador as faixas que ainda faltam (veja as pastas em "Biblioteca", no topo)',
     onclick: ev => conferirComputador(ev, pasta) }, 'Conferir no computador'));
+  botoes.push(el('a', { class: 'btn', style: 'text-decoration:none', href: '/api/eventos.csv?pasta=' + encodeURIComponent(pasta), download: pasta + ' - eventos.csv',
+    title: 'Planilha com tudo o que aconteceu nesta playlist, com data e hora: buscas, downloads, falhas e novas tentativas' }, 'Baixar histórico'));
   if (!d.regras_novas) botoes.push(el('button', { title: 'Sem perda + MP3 320, buscas de reserva e nomes de catálogo',
     onclick: () => acao('/api/atualizar-regras', { pasta },
       'Atualizar esta playlist para as regras novas?\n\n' +
