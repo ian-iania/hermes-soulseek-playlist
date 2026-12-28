@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/marca/horizontal-escuro.svg">
+  <img src="docs/marca/horizontal-claro.svg" alt="Garimpo Digital" width="360">
+</picture>
+
 # Garimpo Digital
 
 *Antes chamado Soulseek Playlist. Se você já tem o app instalado, ao atualizar o ícone em `~/Applications` passa a se chamar Garimpo Digital; as pastas e as playlists continuam onde estavam.*
@@ -114,11 +119,11 @@ Cada arquivo baixado é conferido pela sua "impressão digital" (SHA-256); se n�
 
 ## No dia a dia
 
-O botão roxo **? Como usar**, no topo do painel, abre um guia ilustrado dentro do próprio app: o fluxo completo, como preparar playlists do Spotify e do YouTube, o que são os catálogos, os formatos aceitos e o significado de cada estado. Ele fecha com **Voltar ao painel**, com a tecla Esc ou com o botão Voltar do navegador, e também fica disponível em `http://127.0.0.1:5031/ajuda`.
+O botão **? Como usar**, no topo do painel, abre um guia ilustrado dentro do próprio app: o fluxo completo, como preparar playlists do Spotify e do YouTube, o que são os catálogos, os formatos aceitos e o significado de cada estado. Ele fecha com **Voltar ao painel**, com a tecla Esc ou com o botão Voltar do navegador, e também fica disponível em `http://127.0.0.1:5031/ajuda`.
 
 1. Abra o app **Garimpo Digital**: **Command + espaço**, digite `Garimpo Digital` e aperte **Enter**.
 2. Clique em **+ Nova playlist**, cole o link da playlist do Spotify (no Spotify: **⋯** → **Compartilhar** → **Copiar link**) ou do YouTube (na playlist: **Compartilhar** → **Copiar**) e clique em **Escolher…** para escolher ou criar a pasta das músicas. O painel mostra de qual serviço é o link.
-3. Clique em **Importar**. Aparece um aviso dizendo que **nada foi baixado ainda**: clique em **Iniciar downloads** ali mesmo para começar, ou escolha "Conferir a lista primeiro". Nesse caso a playlist fica na barra da esquerda como "falta iniciar os downloads", com o botão azul **Iniciar downloads** no alto da página dela.
+3. Clique em **Importar**. Aparece um aviso dizendo que **nada foi baixado ainda**: clique em **Iniciar downloads** ali mesmo para começar, ou escolha "Conferir a lista primeiro". Nesse caso a playlist fica na barra da esquerda como "falta iniciar os downloads", com o botão **Iniciar downloads** em destaque no alto da página dela.
 4. Antes de qualquer download, o app confere se você **já tem** cada música no computador (na pasta Música e nas pastas que você indicar no botão **Biblioteca**). As que já estão lá aparecem como **Já tenho no computador**, com o caminho do arquivo e o botão **Mostrar no Finder**, e não são baixadas de novo.
 5. Quando a playlist ganhar músicas novas, abra-a no painel e clique em **Atualizar lista**: o app lê a playlist de novo e acrescenta só as faixas novas ao fim da fila, sem mexer nas que já estão prontas. Ele também procura no computador, nas pastas do botão **Biblioteca**, as faixas que ainda faltam.
 6. Em qualquer faixa ainda não pronta, **Editar** corrige artista e título (a faixa volta para a fila e é buscada com o novo nome) e **Excluir** tira a faixa da lista. Para excluir, digite a palavra `excluir` e aperte **Enter**; arquivos já prontos no disco não são apagados.
@@ -263,7 +268,7 @@ Cinco testes usam o ffmpeg real (`SOULSEEK_FFMPEG`, a cópia em `~/.local/opt/so
 
 ### Atualizar para uma versão nova
 
-Versão atual: **1.9.1** (veja o [CHANGELOG](CHANGELOG.md)).
+Versão atual: **1.10.0** (veja o [CHANGELOG](CHANGELOG.md)).
 
 Quem instalou pela linha única cola a **mesma linha** de novo no Terminal: ela baixa o código mais novo e troca o app (o antigo vai para `~/Music/Soulseek-Playlist/tools/.backup-<data>`); playlists, músicas, conta Soulseek e token do Discogs ficam como estão. Quem instalou pelo git roda `git pull` e `bash instalar.sh --atualizar --abrir`. Depois, o painel mostra **Atualizar para as regras novas** nas playlists antigas, que continuam com a cópia do código que receberam até o usuário pedir.
 
