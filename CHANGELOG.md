@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 1.10.0
+
+- **Marca nova**: símbolo em forma de G, em que a barra amarela é a faixa encontrada. Está no topo das páginas, no ícone da aba e no ícone do app no Mac. Arquivos em `docs/marca`.
+- **Visual novo** no painel, na Analytics e no guia: fundo quase preto no modo escuro do sistema, claro no modo claro, e um só amarelo para a ação principal e para o que foi baixado. O verde fica só para "conectado".
+- O foco do teclado aparece em todos os botões, e os pares de cor de texto têm contraste de pelo menos 4,5:1 nos dois modos.
+- Correção: em janelas de até 1440 px, os botões Editar e Excluir da lista de faixas podiam sair da tela.
+- Nenhuma regra de busca, download ou conferência mudou.
+
 ## 1.9.1
 
 - **Números que somam**: o funil mostrava "A baixar 50" mesmo com 40 já baixadas, porque cada etapa era acumulada. No lugar, o balanço divide a playlist em **já no computador + baixadas + faltam**, que sempre dão o total, e diz por que cada faixa ainda falta.

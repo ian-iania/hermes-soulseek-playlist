@@ -4,17 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Como usar o {{NOME}}</title>
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2212%22 fill=%22%230c0c0b%22/%3E%3Cpath fill=%22%23f5f5f3%22 d=%22M16 8H48A8 8 0 0 1 56 16V20H20V44H44V36H56V48A8 8 0 0 1 48 56H16A8 8 0 0 1 8 48V16A8 8 0 0 1 16 8Z%22/%3E%3Cpath fill=%22%23ffe100%22 d=%22M32 24H56V32H32Z%22/%3E%3C/svg%3E">
 <style>
 /* Tudo com prefixo .aj: o painel injeta este bloco na própria página e não pode colidir com o CSS dele. */
-.aj { --aj-bg: #f6f6f4; --aj-surface: #ffffff; --aj-line: #e4e4e0; --aj-text: #191919; --aj-muted: #666666;
-  --aj-accent: #257de0; --aj-help: #7a4fe0; --aj-good: #0aac23; --aj-warn: #fbb315; --aj-serious: #f18a59; --aj-crit: #dc3c3d; --aj-skip: #b5b5b0;
-  --aj-note-bg: #fff6df; --aj-note-ink: #6b4a00;
+.aj { --aj-bg: #f4f4f1; --aj-surface: #ffffff; --aj-line: #d9d9d2; --aj-text: #12120f; --aj-muted: #595953; --aj-accent: #12120f; --aj-help: #82827b; --aj-good: #756100; --aj-have: #3d3d39; --aj-progress: #1c69b8; --aj-warn: #b04f00; --aj-serious: #7a3fc4; --aj-crit: #c1281f; --aj-skip: #7a7a74; --aj-note-bg: #fff3b0; --aj-note-ink: #4d4100;
   display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 32px; max-width: 1060px; margin: 0 auto; padding: 24px;
-  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--aj-text); }
+  font: 15px/1.55 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--aj-text); }
 @media (prefers-color-scheme: dark) {
-  .aj { --aj-bg: #111111; --aj-surface: #191919; --aj-line: #2c2c2c; --aj-text: #efefef; --aj-muted: #9c9c9c; --aj-accent: #338ced;
-    --aj-help: #9a78f2; --aj-skip: #5a5a5a; --aj-note-bg: #3a2f10; --aj-note-ink: #f3d68a; }
+  .aj { --aj-bg: #0c0c0b; --aj-surface: #161615; --aj-line: #30302d; --aj-text: #f5f5f3; --aj-muted: #a8a8a1; --aj-accent: #f5f5f3; --aj-help: #73736c; --aj-good: #ffe100; --aj-have: #c9c9c2; --aj-progress: #5aa9ff; --aj-warn: #ff9147; --aj-serious: #c79bff; --aj-crit: #ff6f66; --aj-skip: #85857e; --aj-note-bg: #2b2508; --aj-note-ink: #ffeb85; }
 }
 .aj * { box-sizing: border-box; }
 .aj-indice { position: sticky; top: 16px; align-self: start; display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
@@ -22,15 +19,15 @@
 .aj-indice a { color: var(--aj-text); text-decoration: none; padding: 5px 10px; border-radius: 8px; }
 .aj-indice a:hover { background: var(--aj-surface); outline: 1px solid var(--aj-line); }
 .aj-corpo { min-width: 0; }
-.aj h1 { font-size: 26px; margin: 0 0 6px; }
-.aj h2 { font-size: 20px; margin: 40px 0 8px; padding-top: 8px; scroll-margin-top: 12px; }
+.aj h1 { letter-spacing: -.02em; font-size: 30px; margin: 0 0 6px; }
+.aj h2 { letter-spacing: -.02em; font-size: 22px; margin: 40px 0 8px; padding-top: 8px; scroll-margin-top: 12px; }
 .aj h3 { font-size: 15.5px; margin: 20px 0 4px; }
 .aj p { margin: 8px 0; }
 .aj ul, .aj ol { margin: 8px 0; padding-left: 22px; }
 .aj li { margin: 4px 0; }
 .aj .lead { color: var(--aj-muted); font-size: 16px; }
 .aj .nota { background: var(--aj-note-bg); color: var(--aj-note-ink); border-radius: 8px; padding: 9px 13px; margin: 12px 0; }
-.aj .dica { border: 2px solid var(--aj-help); border-radius: 8px; padding: 9px 13px; margin: 12px 0; }
+.aj .dica { border: 1px solid var(--aj-help); border-radius: 8px; padding: 9px 13px; margin: 12px 0; }
 .aj figure { margin: 16px 0; padding: 14px; background: var(--aj-surface); border: 1px solid var(--aj-line); border-radius: 12px; }
 .aj figure svg { width: 100%; height: auto; display: block; }
 .aj figcaption { color: var(--aj-muted); font-size: 13px; margin-top: 8px; }
@@ -40,13 +37,13 @@
 .aj .bola { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
 .aj kbd, .aj code { font: 13px ui-monospace, Menlo, monospace; background: var(--aj-surface); border: 1px solid var(--aj-line); border-radius: 5px; padding: 0 5px; }
 .aj .rodape { margin: 40px 0 8px; color: var(--aj-muted); font-size: 13px; }
-.aj svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.aj svg text { font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 @media (max-width: 760px) { .aj { grid-template-columns: 1fr; } .aj-indice { position: static; flex-direction: row; flex-wrap: wrap; } }
 /* só na página avulsa (/ajuda): fundo e topo */
-body.aj-avulsa { margin: 0; background: #f6f6f4; }
-@media (prefers-color-scheme: dark) { body.aj-avulsa { background: #111111; } }
-.aj-topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; max-width: 1060px; margin: 0 auto; padding: 14px 24px 0; font: 14px -apple-system, sans-serif; }
-.aj-topo a { color: #7a4fe0; font-weight: 600; text-decoration: none; }
+body.aj-avulsa { margin: 0; background: #f4f4f1; }
+@media (prefers-color-scheme: dark) { body.aj-avulsa { background: #0c0c0b; } .aj-topo a { color: #ffe100 !important; } }
+.aj-topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; max-width: 1060px; margin: 0 auto; padding: 14px 24px 0; font: 14px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.aj-topo a { color: #12120f; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 </style>
 </head>
 <body class="aj-avulsa">
@@ -117,7 +114,7 @@ body.aj-avulsa { margin: 0; background: #f6f6f4; }
 <ol>
   <li>Clique em <strong>+ Nova playlist</strong>, cole o link e escolha a pasta onde as músicas prontas devem ficar. O painel mostra se o link é do Spotify ou do YouTube.</li>
   <li>Clique em <strong>Importar</strong>. O app lê a lista (sem precisar entrar na sua conta) e avisa que <strong>nada foi baixado ainda</strong>.</li>
-  <li>Clique em <strong>Iniciar downloads</strong>. Se preferir conferir antes, escolha "Conferir a lista primeiro": a playlist fica na barra da esquerda como "falta iniciar os downloads" e o botão azul fica no alto da página dela.</li>
+  <li>Clique em <strong>Iniciar downloads</strong>. Se preferir conferir antes, escolha "Conferir a lista primeiro": a playlist fica na barra da esquerda como "falta iniciar os downloads" e o botão <strong>Iniciar downloads</strong> fica no alto da página dela.</li>
   <li>Acompanhe pelo painel. As faixas vão de "Ainda não procurada" até "Baixada" (veja os estados abaixo). Você pode fechar a aba do navegador: o app continua trabalhando enquanto o Mac estiver ligado.</li>
 </ol>
 <h3>Depois de começar</h3>
@@ -266,11 +263,11 @@ body.aj-avulsa { margin: 0; background: #f6f6f4; }
 <table>
   <tr><th>No painel</th><th>Significa</th></tr>
   <tr><td><span class="bola" style="background:var(--aj-good)"></span>Baixadas</td><td>Conferidas e já na sua pasta.</td></tr>
-  <tr><td><span class="bola" style="background:#12a4a0"></span>Já tenho no computador</td><td>A música já estava no seu Mac: mesma faixa, mesma versão e qualidade boa (sem perda ou MP3 320). Não é baixada. O painel mostra o caminho do arquivo, com os botões <strong>Mostrar no Finder</strong> e <strong>Baixar mesmo assim</strong>.</td></tr>
-  <tr><td><span class="bola" style="background:var(--aj-accent)"></span>Baixando agora / Na fila</td><td>Em andamento. "Sem resposta" é quem tem a música e ainda não liberou o envio. Se ninguém começar a enviar em <strong>30 minutos</strong> e outra pessoa tiver o mesmo arquivo, o app troca de usuário sozinho (quem parou vai para o fim da lista por 24 horas).</td></tr>
-  <tr><td><span class="bola" style="background:var(--aj-accent)"></span>Ainda não procuradas</td><td>Esperando a vez de procurar.</td></tr>
+  <tr><td><span class="bola" style="background:var(--aj-have)"></span>Já tenho no computador</td><td>A música já estava no seu Mac: mesma faixa, mesma versão e qualidade boa (sem perda ou MP3 320). Não é baixada. O painel mostra o caminho do arquivo, com os botões <strong>Mostrar no Finder</strong> e <strong>Baixar mesmo assim</strong>.</td></tr>
+  <tr><td><span class="bola" style="background:var(--aj-progress)"></span>Baixando agora / Na fila</td><td>Em andamento. "Sem resposta" é quem tem a música e ainda não liberou o envio. Se ninguém começar a enviar em <strong>30 minutos</strong> e outra pessoa tiver o mesmo arquivo, o app troca de usuário sozinho (quem parou vai para o fim da lista por 24 horas).</td></tr>
+  <tr><td><span class="bola" style="background:var(--aj-progress)"></span>Ainda não procuradas</td><td>Esperando a vez de procurar.</td></tr>
   <tr><td><span class="bola" style="background:var(--aj-warn)"></span>Aguardando nova busca</td><td>Não deu certo agora. O app tenta de novo sozinho, com intervalos cada vez maiores: 30 min, 1 h, 2 h, 4 h e depois a cada 6 h.</td></tr>
-  <tr><td><span class="bola" style="background:var(--aj-accent)"></span>Voltaram para a busca</td><td>Falharam antes e estão sendo procuradas de novo. O número ao lado do ↻ em cada faixa diz quantas vezes.</td></tr>
+  <tr><td><span class="bola" style="background:var(--aj-progress)"></span>Voltaram para a busca</td><td>Falharam antes e estão sendo procuradas de novo. O número ao lado do ↻ em cada faixa diz quantas vezes.</td></tr>
   <tr><td><span class="bola" style="background:var(--aj-crit)"></span>Não encontradas</td><td>Ninguém tinha a música em 7 dias de tentativas. O botão <strong>Rebuscar agora</strong> tenta de novo.</td></tr>
   <tr><td><span class="bola" style="background:var(--aj-serious)"></span>Revisar</td><td>O app não buscou a faixa por dúvida: título ambíguo, sem artista, vídeo longo demais ou que não é música. Edite ou exclua.</td></tr>
   <tr><td><span class="bola" style="background:var(--aj-skip)"></span>Puladas / Saiu da playlist</td><td>Faixas que você pulou, ou que foram tiradas da playlist original depois da importação. O arquivo já pronto continua na pasta.</td></tr>

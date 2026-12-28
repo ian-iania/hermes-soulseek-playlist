@@ -4,48 +4,51 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{NOME}}</title>
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2212%22 fill=%22%230c0c0b%22/%3E%3Cpath fill=%22%23f5f5f3%22 d=%22M16 8H48A8 8 0 0 1 56 16V20H20V44H44V36H56V48A8 8 0 0 1 48 56H16A8 8 0 0 1 8 48V16A8 8 0 0 1 16 8Z%22/%3E%3Cpath fill=%22%23ffe100%22 d=%22M32 24H56V32H32Z%22/%3E%3C/svg%3E">
 <style>
 :root {
+  /* Garimpo Digital: tokens do design system */
   color-scheme: light;
-  --bg: #f6f6f4; --surface: #ffffff; --line: #e4e4e0; --text: #191919; --muted: #666666;
-  --accent: #257de0; --accent-ink: #ffffff; --help: #7a4fe0;
-  --good: #0aac23; --have: #12a4a0; --progress: #257de0; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d; --skip: #b5b5b0;
-  --warn-bg: #fff6df; --warn-ink: #6b4a00; --err-bg: #fdecec; --err-ink: #8a1f1f;
+  --bg: #f4f4f1; --surface: #ffffff; --raised: #eaeae5; --line: #d9d9d2; --control: #82827b; --text: #12120f; --muted: #595953; --accent: #12120f; --accent-ink: #ffe100; --found: #ffe100; --found-edge: #12120f; --found-ink: #756100; --have: #3d3d39; --progress: #1c69b8; --warning: #b04f00; --serious: #7a3fc4; --critical: #c1281f; --on-critical: #ffffff; --good: #157a3c; --skip: #7a7a74; --warn-bg: #fff3b0; --warn-ink: #4d4100; --err-bg: #fde8e6; --err-ink: #8a1c14;
+  --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --bg: #111111; --surface: #191919; --line: #2c2c2c; --text: #efefef; --muted: #9c9c9c;
-    --accent: #338ced; --have: #2bbab5; --progress: #338ced; --skip: #5a5a5a; --help: #8c68ee;
-    --warn-bg: #3a2f10; --warn-ink: #f3d68a; --err-bg: #3a1717; --err-ink: #f2b0b0;
+    --bg: #0c0c0b; --surface: #161615; --raised: #22221f; --line: #30302d; --control: #73736c; --text: #f5f5f3; --muted: #a8a8a1; --accent: #ffe100; --accent-ink: #0c0c0b; --found: #ffe100; --found-edge: transparent; --found-ink: #ffe100; --have: #c9c9c2; --progress: #5aa9ff; --warning: #ff9147; --serious: #c79bff; --critical: #ff6f66; --on-critical: #0c0c0b; --good: #3ecf8e; --skip: #85857e; --warn-bg: #2b2508; --warn-ink: #ffeb85; --err-bg: #391513; --err-ink: #ffb9b3;
   }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+body { margin: 0; font: 14px/1.45 var(--font); background: var(--bg); color: var(--text); }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 14px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
-header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+.marca { display: inline-flex; flex: none; padding: 5px; border-radius: 8px; background: #0c0c0b; }
+.marca svg { display: block; }
+@media (prefers-color-scheme: dark) { .marca { padding: 0; border-radius: 0; background: none; } .marca svg { width: 28px; height: 28px; } }
+header h1 { font-size: 18px; margin: 0 4px 0 -2px; font-weight: 700; letter-spacing: -.02em; }
 header h1, header button, header .btn, header .ajuda-link { white-space: nowrap; }
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); font-size: 12.5px; }
-.dot { width: 9px; height: 9px; border-radius: 50%; flex: none; display: inline-block; }
+.dot { width: 9px; height: 9px; border-radius: 50%; flex: none; display: inline-block; box-shadow: inset 0 0 0 1px var(--found-edge); }
 .spacer { flex: 1; }
-button, .btn { font: inherit; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
-button.help { background: var(--help); border-color: var(--help); color: #fff; font-weight: 600; }
-button.help:hover { filter: brightness(1.08); }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+button, .btn { font: inherit; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+button:hover:not(:disabled), .btn:hover { border-color: var(--control); background: var(--raised); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.help { border-color: var(--control); font-weight: 600; }
+button.primary, button.primary:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+button.primary:hover:not(:disabled) { filter: brightness(.92); }
 button:disabled { opacity: .5; cursor: default; }
 button.small { padding: 2px 8px; font-size: 12px; }
 main { display: grid; grid-template-columns: 260px 1fr; min-height: calc(100vh - 58px); }
 nav { border-right: 1px solid var(--line); padding: 12px; background: var(--surface); }
 nav .item { display: block; width: 100%; text-align: left; border: 1px solid transparent; border-radius: 8px; padding: 8px 10px; margin-bottom: 4px; background: none; }
-nav .item.sel { border-color: var(--line); background: var(--bg); }
+nav .item.sel { border-color: var(--control); background: var(--raised); }
 nav .item .nome { font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 nav .item .sub { color: var(--muted); font-size: 12px; }
 nav .vazio { color: var(--muted); padding: 8px; }
 section#detalhe { padding: 20px 24px; min-width: 0; }
 .titulo { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-.titulo h2 { margin: 0; font-size: 22px; }
+.titulo h2 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
 .destino { color: var(--muted); font-size: 12.5px; word-break: break-all; }
 .acoes { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
 a.ajuda-link { color: var(--muted, inherit); font-size: 13px; margin-right: 4px; }
@@ -54,14 +57,14 @@ a.ajuda-link { color: var(--muted, inherit); font-size: 13px; margin-right: 4px;
 .item .sub.falta { color: var(--accent); font-weight: 600; }
 .erro { background: var(--err-bg); color: var(--err-ink); }
 .funil { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px 16px; margin: 8px 0 18px; }
-.funil h3 { font-size: 20px; margin: 0; font-weight: 600; }
+.funil h3 { font-size: 22px; margin: 0; font-weight: 700; letter-spacing: -.02em; }
 .funil .conta, .funil .nota { color: var(--muted); font-size: 12.5px; }
 .funil .nota { margin: 12px 0 0; }
 .etapa { display: grid; grid-template-columns: 128px minmax(0, 1fr) 44px; gap: 4px 12px; align-items: center; margin-top: 12px; }
 .etapa .rot { font-weight: 600; }
 .etapa .trilho { height: 18px; }
-.etapa .trilho span { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--progress); }
-.etapa .num { font-size: 18px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.etapa .trilho span { display: block; height: 100%; border-radius: 0 3px 3px 0; background: var(--progress); box-shadow: inset 0 0 0 1px var(--found-edge); }
+.etapa .num { font: 600 18px/1.2 var(--mono); text-align: right; font-variant-numeric: tabular-nums; }
 .grupo-falta { display: grid; grid-template-columns: 200px minmax(0, 1fr) 44px; gap: 4px 12px; align-items: center; margin: 8px 0 0 128px; padding-left: 12px; }
 .grupo-falta .num { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
 @media (max-width: 1000px) { .grupo-falta { margin-left: 0; grid-template-columns: minmax(0, 1fr) 44px; } .grupo-falta .saidas { grid-row: 2; grid-column: 1 / -1; } }
@@ -70,26 +73,26 @@ a.ajuda-link { color: var(--muted, inherit); font-size: 13px; margin-right: 4px;
 .saidas button.sel { border-color: var(--accent); color: var(--accent); }
 .filtros { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
 .filtros button.sel { border-color: var(--accent); color: var(--accent); }
-.filtros input { flex: 1; min-width: 160px; font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); }
+.filtros input { flex: 1; min-width: 160px; font: inherit; padding: 6px 10px; border: 1px solid var(--control); border-radius: 8px; background: var(--surface); color: var(--text); }
 table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--bg); }
-td.num { color: var(--muted); font-variant-numeric: tabular-nums; width: 44px; }
+th { font: 500 11px/1.45 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--bg); }
+td.num { font-family: var(--mono); font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; width: 44px; }
 td .art { color: var(--muted); font-size: 12.5px; }
 .status { display: inline-flex; align-items: center; gap: 6px; }
-.det { color: var(--muted); font-size: 12px; min-width: 200px; }
-td.st { white-space: nowrap; }
+.det { color: var(--muted); font-size: 12px; min-width: 150px; overflow-wrap: anywhere; }
+td.st { min-width: 130px; }
 .volta { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); margin-left: 6px; color: var(--muted); }
 dialog { border: 1px solid var(--line); border-radius: 12px; padding: 20px; width: min(560px, 92vw); background: var(--surface); color: var(--text); }
 dialog.tela { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; margin: 0; padding: 0; border: 0; border-radius: 0; background: var(--bg); }
 .tela-topo { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .tela-corpo { height: calc(100vh - 62px); overflow-y: auto; }
-.ajuda-card { border: 2px solid var(--help); border-radius: 12px; padding: 14px; margin: 14px; background: var(--surface); }
+.ajuda-card { border: 1px solid var(--control); border-radius: 12px; padding: 14px; margin: 14px; background: var(--surface); }
 .ajuda-card p { margin: 0 0 8px; }
-.mais-ajuda { font-size: 12.5px; margin-left: 6px; color: var(--help); cursor: pointer; background: none; border: 0; padding: 0; font-weight: 600; }
-dialog::backdrop { background: rgba(0,0,0,.35); }
+.mais-ajuda { font-size: 12.5px; margin-left: 6px; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; background: none; border: 0; padding: 0; font-weight: 600; }
+dialog::backdrop { background: rgba(0,0,0,.6); }
 dialog label { display: block; font-weight: 600; margin: 12px 0 4px; }
-dialog input { width: 100%; font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
+dialog input { width: 100%; font: inherit; padding: 7px 10px; border: 1px solid var(--control); border-radius: 8px; background: var(--bg); color: var(--text); }
 .linha { display: flex; gap: 8px; }
 .ajuda { color: var(--muted); font-size: 12px; margin-top: 4px; }
 .vazio-grande { color: var(--muted); padding: 60px 0; text-align: center; }
@@ -105,10 +108,10 @@ td.acoes-faixa { white-space: nowrap; text-align: right; }
 td.acoes-faixa button { margin-left: 4px; }
 button.perigo { color: var(--critical); }
 .local { margin-top: 3px; font-size: 12px; color: var(--muted); }
-.local code { font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); word-break: break-all; user-select: all; }
+.local code { font: 11.5px var(--mono); color: var(--text); word-break: break-all; user-select: all; }
 .local.menor { color: var(--warn-ink); }
 #bib-lista li { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 3px 0; word-break: break-all; }
-button.perigo.primary { background: var(--critical); border-color: var(--critical); color: #fff; }
+button.perigo.primary, button.perigo.primary:hover:not(:disabled) { background: var(--critical); border-color: var(--critical); color: var(--on-critical); }
 .original { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; margin-top: 8px; }
 .original .rot { color: var(--muted); }
 .palpite { margin-top: 4px; font-size: 12px; padding: 4px 8px; border: 1px dashed var(--accent); border-radius: 8px; display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -119,6 +122,7 @@ button.perigo.primary { background: var(--critical); border-color: var(--critica
 </head>
 <body>
 <header>
+  <span class="marca" aria-hidden="true"><svg viewBox="0 0 64 64" width="24" height="24"><path fill="#f5f5f3" d="M14 0H52A12 12 0 0 1 64 12V16H20A4 4 0 0 0 16 20V44A4 4 0 0 0 20 48H48V40H64V52A12 12 0 0 1 52 64H14A14 14 0 0 1 0 50V14A14 14 0 0 1 14 0Z"/><path fill="#ffe100" d="M32 24H64V36H32Z"/></svg></span>
   <h1>{{NOME}}</h1>
   <span class="pill" id="slskd"><span class="dot"></span><span>Verificando o slskd…</span></span>
   <span class="pill" id="worker" hidden></span>
@@ -334,7 +338,7 @@ document.querySelectorAll('h1,strong').forEach(n => { n.textContent = n.textCont
 document.title = document.title.replace('{{NOME}}', 'Garimpo Digital');
 
 'use strict';
-const SEG_COLOR = { pronta: 'var(--good)', ja_tenho: 'var(--have)', andamento: 'var(--progress)', aguardando_rebusca: 'var(--warning)',
+const SEG_COLOR = { pronta: 'var(--found)', ja_tenho: 'var(--have)', andamento: 'var(--progress)', aguardando_rebusca: 'var(--warning)',
   revisao: 'var(--serious)', nao_encontrada: 'var(--critical)', pulada: 'var(--skip)' };
 const GROUP = {
   pronta: ['pronta', '✓'], baixando: ['andamento', '↓'], na_fila: ['andamento', '…'], fila_parada: ['andamento', '⏸'],
@@ -443,7 +447,7 @@ function desenharFunil(d) {
     el('h3', {}, b.faltam ? `Você já tem ${k.voce_tem} de ${k.total}. Faltam ${b.faltam}.` : `Completa: você tem as ${k.total} faixas.`),
     linha('Na playlist', b.total, 0, 'var(--skip)'),
     linha('Já no computador', b.ja_tenho, 0, 'var(--have)'),
-    linha('Baixadas', b.baixadas, b.ja_tenho, 'var(--good)'),
+    linha('Baixadas', b.baixadas, b.ja_tenho, 'var(--found)'),
     linha('Faltam', b.faltam, b.ja_tenho + b.baixadas, 'var(--warning)'),
     ...b.grupos.map(g => el('div', { class: 'grupo-falta' }, el('span', {}, g.rotulo),
       el('div', { class: 'saidas' }, ...g.saidas.map(s => el('button', { type: 'button', 'data-saida': s.id,

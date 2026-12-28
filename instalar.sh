@@ -377,7 +377,8 @@ if [ -f "$ANTIGO_APP/Contents/Info.plist" ] && grep -q 'local.soulseek-playlist.
   else rm -rf "$ANTIGO_APP"; ok "lançador antigo 'Soulseek Playlist' trocado por 'Garimpo Digital'"; fi
 fi
 if [ -d "$PAINEL_APP" ] && [ "$ATUALIZAR" = 0 ]; then ok "já existe"; else
-  run mkdir -p "$PAINEL_APP/Contents/MacOS"
+  run mkdir -p "$PAINEL_APP/Contents/MacOS" "$PAINEL_APP/Contents/Resources"
+  run cp "$PACOTE/tools/painel/marca/garimpo.icns" "$PAINEL_APP/Contents/Resources/garimpo.icns" || true
   if [ "$DRY_RUN" = 0 ]; then
     cat > "$PAINEL_APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -385,7 +386,8 @@ if [ -d "$PAINEL_APP" ] && [ "$ATUALIZAR" = 0 ]; then ok "já existe"; else
 <plist version="1.0"><dict>
   <key>CFBundleName</key><string>Garimpo Digital</string>
   <key>CFBundleIdentifier</key><string>local.soulseek-playlist.painel</string>
-  <key>CFBundleVersion</key><string>1.1</string>
+  <key>CFBundleVersion</key><string>1.2</string>
+  <key>CFBundleIconFile</key><string>garimpo</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleExecutable</key><string>garimpo-digital</string>
   <key>LSUIElement</key><true/>

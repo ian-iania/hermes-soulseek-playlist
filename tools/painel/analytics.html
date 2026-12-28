@@ -4,14 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Analytics · {{NOME}}</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2212%22 fill=%22%230c0c0b%22/%3E%3Cpath fill=%22%23f5f5f3%22 d=%22M16 8H48A8 8 0 0 1 56 16V20H20V44H44V36H56V48A8 8 0 0 1 48 56H16A8 8 0 0 1 8 48V16A8 8 0 0 1 16 8Z%22/%3E%3Cpath fill=%22%23ffe100%22 d=%22M32 24H56V32H32Z%22/%3E%3C/svg%3E">
 <style>
-:root { color-scheme: light; --bg: #f6f6f4; --surface: #fff; --line: #e4e4e0; --text: #191919; --muted: #666; --accent: #257de0; --track: #ecece8; --err-bg: #fdecec; --err-ink: #8a1f1f; }
-@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --bg: #111; --surface: #191919; --line: #2c2c2c; --text: #efefef; --muted: #9c9c9c; --accent: #338ced; --track: #262626; --err-bg: #3a1717; --err-ink: #f2b0b0; } }
+:root { color-scheme: light; --bg: #f4f4f1; --surface: #ffffff; --raised: #eaeae5; --line: #d9d9d2; --control: #82827b; --text: #12120f; --muted: #595953; --accent: #12120f; --bar: #ffe100; --edge: #12120f; --track: #eaeae5; --err-bg: #fde8e6; --err-ink: #8a1c14; --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --bg: #0c0c0b; --surface: #161615; --raised: #22221f; --line: #30302d; --control: #73736c; --text: #f5f5f3; --muted: #a8a8a1; --accent: #ffe100; --bar: #ffe100; --edge: transparent; --track: #22221f; --err-bg: #391513; --err-ink: #ffb9b3; } }
 * { box-sizing: border-box; }
-body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+body { margin: 0; font: 14px/1.45 var(--font); background: var(--bg); color: var(--text); }
 header { display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; padding: 14px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
-h1 { font-size: 17px; margin: 0; } h2 { font-size: 17px; margin: 28px 0 10px; } h3 { font-size: 14px; margin: 0 0 2px; }
-button, .btn, select { font: inherit; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 8px; padding: 6px 12px; cursor: pointer; text-decoration: none; }
+.marca { display: inline-flex; flex: none; padding: 5px; border-radius: 8px; background: #0c0c0b; }
+.marca svg { display: block; }
+@media (prefers-color-scheme: dark) { .marca { padding: 0; border-radius: 0; background: none; } .marca svg { width: 28px; height: 28px; } }
+h1 { font-size: 18px; margin: 0; letter-spacing: -.02em; } h2 { font-size: 20px; margin: 32px 0 12px; letter-spacing: -.02em; } h3 { font-size: 14px; margin: 0 0 2px; }
+button, .btn, select { font: inherit; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 6px; padding: 6px 12px; cursor: pointer; text-decoration: none; }
+button:hover, .btn:hover, select:hover { border-color: var(--control); background: var(--raised); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 select { max-width: 280px; }
 button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .espaco { flex: 1; } .periodo { display: flex; gap: 6px; }
@@ -19,20 +25,20 @@ main { max-width: 1160px; margin: 0 auto; padding: 4px 24px 40px; }
 .grade { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .dois { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
 .cartao { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; }
-.cartao .num { font-size: 26px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.cartao .num { font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .sub { color: var(--muted); font-size: 12.5px; }
 .colunas { display: flex; align-items: flex-end; gap: 2px; height: 130px; margin-top: 18px; border-bottom: 1px solid var(--line); }
 .colunas > span { flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
-.colunas i { display: block; width: 100%; max-width: 24px; background: var(--accent); border-radius: 4px 4px 0 0; }
+.colunas i { display: block; width: 100%; max-width: 24px; background: var(--bar); box-shadow: inset 0 0 0 1px var(--edge); border-radius: 4px 4px 0 0; }
 .colunas > span:hover i { filter: brightness(1.2); }
 .eixo { display: flex; justify-content: space-between; color: var(--muted); font-size: 11.5px; margin-top: 4px; }
 .barra { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; margin-top: 10px; }
 .trilho { grid-column: 1 / -1; height: 8px; background: var(--track); border-radius: 0 4px 4px 0; }
-.trilho i { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }
+.trilho i { display: block; height: 100%; background: var(--bar); box-shadow: inset 0 0 0 1px var(--edge); border-radius: 0 4px 4px 0; }
 .rolagem { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
 table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: 7px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 tbody tr:last-child td { border-bottom: 0; }
-th { font-size: 12px; color: var(--muted); } td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+th { font: 500 11px/1.45 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); } td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
 td.nome { max-width: 260px; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 td .trilho { width: 90px; display: inline-block; vertical-align: middle; margin-right: 8px; }
 details { margin-top: 10px; } summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
@@ -44,6 +50,7 @@ details { margin-top: 10px; } summary { cursor: pointer; color: var(--muted); fo
 <body>
 <header>
   <a class="btn" href="/">← Voltar ao painel</a>
+  <span class="marca" aria-hidden="true"><svg viewBox="0 0 64 64" width="24" height="24"><path fill="#f5f5f3" d="M14 0H52A12 12 0 0 1 64 12V16H20A4 4 0 0 0 16 20V44A4 4 0 0 0 20 48H48V40H64V52A12 12 0 0 1 52 64H14A14 14 0 0 1 0 50V14A14 14 0 0 1 14 0Z"/><path fill="#ffe100" d="M32 24H64V36H32Z"/></svg></span>
   <h1>Analytics</h1>
   <span class="espaco"></span>
   <label class="sub" for="playlist">Playlist</label>

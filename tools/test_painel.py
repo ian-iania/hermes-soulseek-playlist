@@ -206,6 +206,15 @@ class ServerTests(ServerFixture, unittest.TestCase):
         self.assertEqual((status, result), (200, {'ok': True}))
         self.assertEqual(self.changed, [('restart', None)])
 
+    def test_paginas_tem_a_marca_e_nada_de_fora(self):
+        pasta = Path(painel.__file__).parent / 'painel'
+        for nome in ('index.html', 'analytics.html', 'ajuda.html'):
+            page = (pasta / nome).read_text(encoding='utf-8')
+            self.assertIn('data:image/svg+xml,', page, nome)          # ícone da aba embutido
+            self.assertNotIn('fonts.googleapis', page, nome)          # o painel não busca nada na internet
+        self.assertIn('class="marca"', (pasta / 'index.html').read_text(encoding='utf-8'))
+        self.assertTrue((pasta / 'marca' / 'garimpo.icns').read_bytes().startswith(b'icns'))
+
     def test_page_warns_about_private_playlists_and_shared_accounts(self):
         page = (Path(painel.__file__).parent / 'painel' / 'index.html').read_text(encoding='utf-8')
         self.assertIn('precisa estar pública', page)
