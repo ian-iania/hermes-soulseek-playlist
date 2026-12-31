@@ -154,6 +154,30 @@ class ServerFixture:
 
 
 class ServerTests(ServerFixture, unittest.TestCase):
+    def test_player_le_so_audio_da_playlist(self):
+        saida = self.base / 'entrega'
+        saida.mkdir()
+        som = saida / 'teste.mp3'
+        som.write_bytes(b'ID3teste')
+        make_playlist(self.base, 'Player', [{'status': 'completed_verified', 'final_path': str(som)}],
+                      output_dir=str(saida))
+        args = {'pasta': 'Player', 'posicao': 1}
+        self.assertEqual(self.call('POST', '/api/ouvir', args), (200, b'ID3teste'))
+        self.assertEqual(self.call('POST', '/api/ouvir', dict(args, posicao=9))[0], 404)
+        self.assertEqual(self.call('POST', '/api/ouvir', args, headers={'X-Painel': '0'})[0], 403)
+        som.unlink()
+        som.symlink_to(self.base / 'Player' / 'playlist.json')
+        self.assertEqual(self.call('POST', '/api/ouvir', args)[0], 404)
+
+    def test_player_sem_servico_externo(self):
+        status, page = self.call('GET', '/')
+        self.assertEqual(status, 200)
+        self.assertIn(b'1.13.0', page)
+        self.assertIn(b'/api/ouvir', page)
+        self.assertNotIn(b'127.0.0.1:8766', page)
+        self.assertIn('Adicionar faixas', page.decode())
+        self.assertIn(b'Recarregar', page)
+
     def test_serves_page_and_state(self):
         status, page = self.call('GET', '/')
         self.assertEqual(status, 200)

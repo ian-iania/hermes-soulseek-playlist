@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 1.13.0
+
+- O painel ganhou capas gráficas, progresso por origem e menus por faixa. Biblioteca e conta ficam em **Configurações**. As ações secundárias da playlist ficam em **Mais ações**.
+- **Ouvir e classificar** abre o player com forma de onda, saltos de tempo e volume. O áudio vem de arquivos disponíveis no Mac.
+- O editor lateral permite escolher gênero e tags e avançar para a próxima pendência. As escolhas ficam neste navegador, sem alterar os arquivos.
+- A atualização usa o instalador existente. Não é preciso recriar playlists ou alterar suas regras para usar o painel.
+
 ## 1.12.0
 
 - **Cadastro manual**: em **+ Nova playlist**, a opção **Digitar as faixas** cria uma playlist sem link do Spotify ou do YouTube. Uma faixa por linha, no formato `Artista - Título (versão) 6:15`.
