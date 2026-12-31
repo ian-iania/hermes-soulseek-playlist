@@ -8,6 +8,7 @@ import atualizar_regras
 import edicoes
 import palpites
 import retry_policy
+import versao_completa
 
 # status técnico -> (grupo, rótulo)
 _GROUPS = {
@@ -119,6 +120,18 @@ def _alternative_label(track, candidate):
     return f"{alt.get('artists_display') or ''} - {alt.get('title') or ''} ({alt.get('fonte') or 'catálogo'})"
 
 
+def _long_version(track, record):
+    """Faixa trocada pela versão completa: o que era e onde está o arquivo curto."""
+    version = track.get('versao_completa')
+    if not version:
+        return None
+    waiting = record.get('edicao_curta')
+    return {'duracao_curta': (version.get('curta') or {}).get('duration_display'), 'fontes': version.get('fontes') or [],
+            'link': version.get('link'), 'curta_no_disco': bool(waiting), 'erro_lixeira': (waiting or {}).get('erro'),
+            'curta_na_lixeira': bool(record.get('curta_na_lixeira')),
+            'pode_voltar': record.get('status') != 'completed_verified'}
+
+
 def is_playlist(path):
     path = Path(path)
     return (path / 'playlist.json').is_file() and (path / 'criterios_busca.json').is_file()
@@ -134,6 +147,7 @@ def playlist_state(root, now, worker=None):
     next_retry = None
     pending = edicoes.pending_positions(root)
     guesses = palpites.load(root)
+    versions = versao_completa.load(root)
     retry_request = (_read(root / retry_policy.REQUEST_FILE, {}) or {}).get('positions')
     retry_all = retry_request == 'todas'
     retry_positions = set(retry_request) if isinstance(retry_request, list) else set()
@@ -182,6 +196,8 @@ def playlist_state(root, now, worker=None):
             'trocas_usuario': int(record.get('trocas_de_usuario') or 0),
             'saiu_da_playlist': bool(track.get('removed_from_source')),
             'nova_na_lista': bool(track.get('added_by_list_update_at')),
+            'versao_oferta': versao_completa.offer(versions, track),
+            'versao_trocada': _long_version(track, record),
             'palpite': palpites.for_track(guesses, track) if group == 'revisao' else None,
             'sem_duracao': not int(track.get('duration_ms') or 0),
             'arquivo': Path(record['final_path']).name if record.get('final_path') else None,
@@ -219,6 +235,7 @@ def playlist_state(root, now, worker=None):
         'biblioteca_conferida': catalog.get('local_library_check'),
         'ultima_atualizacao_lista': (catalog.get('list_updates') or [None])[-1],
         'rebusca_pendente': retry_request is not None,
+        'versoes_conferindo': versao_completa.progress(root, catalog.get('tracks') or []),
         'destino': criteria.get('output_dir') or str(root / 'Prontas para Rekordbox'),
         'cortada': bool(catalog.get('truncated_by_embed_limit')),
         'total_publico': catalog.get('expected_count_from_public_playlist'),

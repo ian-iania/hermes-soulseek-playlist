@@ -57,6 +57,13 @@ def alternate_track(track):
                 artists_display=alternate.get('artists_display') or '', alternate_reading=None)
 
 
+def accepted_titles(track):
+    """Título da faixa e, quando ela foi trocada pela versão completa, os outros nomes da mesma
+    gravação ("Extended Mix", "Original Mix"); a duração continua sendo conferida em todos."""
+    titles = [track['title']] + [t for t in track.get('titulos_equivalentes') or [] if isinstance(t, str) and t]
+    return list(dict.fromkeys(_title(t) for t in titles))
+
+
 _VERSION_WORDS = re.compile(r'\b(?:remix|rmx|mix|edit|version|dub|rework|live|extended|radio|vip|'
                             r'instrumental|acapella|bootleg|remaster(?:ed)?|reprise|cut)\b', re.I)
 _SCENE_TAG = re.compile(r'-(?:\([a-z0-9-]{2,16}\)|[a-z0-9]{2,8})$', re.I)
@@ -125,9 +132,8 @@ def _candidates(track, responses):
     formats = {'wav': 'WAV', 'flac': 'FLAC', 'aif': 'AIFF',
                'aiff': 'AIFF', 'm4a': 'ALAC', 'mp3': 'MP3'}
     priority = {'WAV': 0, 'FLAC': 1, 'AIFF': 2, 'ALAC': 3, 'MP3': 4}
-    target = _title(track['title'])
-    titles = (target,) + tuple(' '.join(names[:count]) + ' ' + target
-                              for count in range(1, len(names) + 1))
+    titles = {prefix + target for target in accepted_titles(track)
+              for prefix in [''] + [' '.join(names[:count]) + ' ' for count in range(1, len(names) + 1)]}
     results = []
     for peer in responses:
         if not isinstance(peer.get('username'), str) or not peer['username'].strip():

@@ -7,6 +7,13 @@
 - **Adicionar faixas** acrescenta músicas a uma playlist digitada; as que já estão na lista são ignoradas.
 - Como nas importações, os downloads começam desligados.
 
+## 1.11.0
+
+- **Versão completa**: o Spotify costuma listar a edição curta (2:56) de uma faixa que existe inteira (7:41), e o app buscava a curta. Agora as faixas do Spotify com menos de 5 minutos são conferidas no Deezer e na Apple Music e, se eles não tiverem, no YouTube. Só vale a mesma música, do mesmo artista e com o mesmo remixador; ao vivo, sets e trechos mixados ficam de fora. Com fonte segura a troca é automática; na dúvida, o painel oferece e espera; fonte fraca é ignorada.
+- A curta só vai para a Lixeira depois que a completa chegar e for conferida. Antes disso, "Ficar com a curta" desfaz a troca.
+- **Recarregar**: lê a playlist de novo, traz de volta as faixas excluídas, põe na fila as que foram apagadas do disco, busca de novo as não achadas e confere as curtas. O que já existe não é buscado. A cópia do código da playlist é atualizada, com backup.
+- Playlists que já estavam no app só mudam quando você clica em Recarregar.
+
 ## 1.10.0
 
 - **Marca nova**: símbolo em forma de G, em que a barra amarela é a faixa encontrada. Está no topo das páginas, no ícone da aba e no ícone do app no Mac. Arquivos em `docs/marca`.

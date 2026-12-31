@@ -25,6 +25,7 @@ from collections import Counter
 from pathlib import Path
 
 import playlist_import
+import versao_completa
 from runner import Runner, atomic_json, single_instance, track_identity
 
 DEFAULT_LINKS = {'spotify': 'https://open.spotify.com/playlist/{id}',
@@ -53,21 +54,23 @@ def complete(fresh):
             and not fresh.get('truncated_by_embed_limit'))
 
 
-def plan(current, fresh):
+def plan(current, fresh, restore_excluded=False):
     """O que muda: novas (faixas do catálogo novo), saídas e voltas (faixas do catálogo atual)."""
     known = {track_identity(t) for t in current.get('tracks') or []}
     present = {track_identity(t) for t in fresh.get('tracks') or []}
     added = [t for t in fresh.get('tracks') or [] if track_identity(t) not in known]
-    removed, returned = [], []
+    removed, returned, restored = [], [], []
     for track in current.get('tracks') or []:
-        if track.get('excluded'):
-            continue          # excluída pelo usuário: continua excluída
         here = track_identity(track) in present
+        if track.get('excluded'):
+            if restore_excluded and here:   # só no "Recarregar"; no "Atualizar lista" continua excluída
+                restored.append(track)
+            continue
         if track.get('removed_from_source') and here:
             returned.append(track)
         elif not track.get('removed_from_source') and not here and complete(fresh):
             removed.append(track)
-    return {'added': added, 'removed': removed, 'returned': returned, 'complete': complete(fresh)}
+    return {'added': added, 'removed': removed, 'returned': returned, 'restored': restored, 'complete': complete(fresh)}
 
 
 def _backup(root, now):
@@ -93,17 +96,17 @@ def supports_removal(root):
         return True
 
 
-def apply(root, current, fresh, originals, now, api=None, can_remove=True):
+def apply(root, current, fresh, originals, now, api=None, can_remove=True, restore_excluded=False):
     """Aplica o plano no catálogo e no progresso (já com o lock). Devolve o resumo."""
-    changes = plan(current, fresh)
+    changes = plan(current, fresh, restore_excluded)
     postponed = 0
     if not can_remove:   # saídas só valem quando o runner da playlist entende; as novas entram sempre
         postponed, changes['removed'] = len(changes['removed']), []
     summary = {'novas': len(changes['added']), 'sairam': len(changes['removed']), 'saidas_adiadas': postponed,
-               'voltaram': len(changes['returned']), 'lista_completa': changes['complete'],
+               'voltaram': len(changes['returned']), 'excluidas_de_volta': len(changes['restored']), 'lista_completa': changes['complete'],
                'total_na_fonte': fresh.get('expected_count_from_public_playlist'),
                'lidas': len(fresh.get('tracks') or [])}
-    if not (changes['added'] or changes['removed'] or changes['returned']):
+    if not (changes['added'] or changes['removed'] or changes['returned'] or changes['restored']):
         current['last_list_check_at'] = now
         atomic_json(root / 'playlist.json', current)
         return dict(summary, backup=None)
@@ -145,6 +148,18 @@ def apply(root, current, fresh, originals, now, api=None, can_remove=True):
                 for key in ('skip_download', 'next_retry_at', 'retry_exhausted', 'first_failed_at'):
                     record.pop(key, None)
                 record['status'] = 'pending'
+    for track in changes['restored']:
+        track.pop('excluded', None)
+        track.pop('excluded_at', None)
+        track.pop('removed_from_source', None)
+        track.pop('removed_from_source_at', None)
+        track['restored_at'] = now
+        record = (records or {}).get(str(track['position']))
+        if record is not None:
+            for key in ('skip_download', 'removed_by_user', 'removed_from_source'):
+                record.pop(key, None)
+            if record.get('status') != 'completed_verified':
+                versao_completa.requeue(record, root, now, 'manual_recarregar')
     if originals:
         folder = root / 'originais'
         folder.mkdir(exist_ok=True)
@@ -164,7 +179,7 @@ def apply(root, current, fresh, originals, now, api=None, can_remove=True):
     return dict(summary, backup=str(backup))
 
 
-def update(root, opener=None, now=None, api=None, fetch=None):
+def update(root, opener=None, now=None, api=None, fetch=None, restore_excluded=False):
     """Lê a lista de novo e aplica as mudanças. ValueError com texto para o usuário."""
     root = Path(root)
     now = time.time() if now is None else now
@@ -188,6 +203,7 @@ def update(root, opener=None, now=None, api=None, fetch=None):
                          'alguns segundos e tente de novo.') from None
     try:
         current = _read(root / 'playlist.json', current)   # relido com o lock
-        return apply(root, current, fresh, originals, now, api=api, can_remove=supports_removal(root))
+        return apply(root, current, fresh, originals, now, api=api, can_remove=supports_removal(root),
+                     restore_excluded=restore_excluded)
     finally:
         lock.__exit__(None, None, None)

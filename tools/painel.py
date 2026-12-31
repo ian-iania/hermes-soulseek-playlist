@@ -39,11 +39,13 @@ import nomes_alternativos  # noqa: E402
 import painel_estado  # noqa: E402
 import palpites  # noqa: E402
 import playlist_import  # noqa: E402
+import recarregar  # noqa: E402
 import reconexao  # noqa: E402
 import recuperar  # noqa: E402
 import retry_policy  # noqa: E402
 import slskd_conta  # noqa: E402
 import runner  # noqa: E402
+import versao_completa  # noqa: E402
 
 PORT = 5031
 MIN_GAP_SECONDS = 30          # intervalo mínimo entre duas execuções da mesma playlist
@@ -120,6 +122,7 @@ class Worker(threading.Thread):
         self.compartilhar_pendente = False
         self.senha_recusada = False      # o Soulseek rejeitou a senha salva: não adianta tentar de novo
         self.senha_restaurada = False    # já tentou a cópia do Keychain nesta rodada
+        self.conferir = None             # confere faixas no computador (definido pelo Painel)
         self.compartilhar_conferir_em = None   # depois de reiniciar, confere se o slskd subiu
 
     def api(self):
@@ -229,8 +232,21 @@ class Worker(threading.Thread):
                 applied = edicoes.apply(root, api=self.api() if slskd['online'] else None)
                 if applied['aplicados'] or applied['recusados']:
                     log(f'{root.name}: edições aplicadas {applied["aplicados"]}, recusadas {applied["recusados"]}')
+                swapped = [item['position'] for item in applied['aplicados'] if item['op'] == 'versao_completa']
+                if swapped and self.conferir:   # a versão completa já está no computador?
+                    self.conferir(root, swapped)
             except RuntimeError:
                 pass  # runner ativo: ele encerra a rodada ao ver o pedido
+            try:  # versão completa entregue: a curta vai para a Lixeira
+                for item in versao_completa.finish(root):
+                    log(f'{root.name}: versão completa da faixa {item["position"]} pronta; '
+                        + (f'curta não foi para a Lixeira: {item["erro"]}' if item['erro'] else 'curta na Lixeira'))
+                    registrar(eventos.record, root, 'curta_para_lixeira', posicao=item['position'],
+                              detalhes={'arquivos': item['arquivos'], 'erro': item['erro']})
+            except RuntimeError:
+                pass
+            except Exception as exc:
+                log(f'{root.name}: versão completa: {type(exc).__name__}: {exc}')
             try:  # palpite dos catálogos para vídeos do YouTube em "Revisar" (poucas faixas por ciclo)
                 palpites.update(root)
             except Exception as exc:
@@ -367,6 +383,39 @@ class Worker(threading.Thread):
             process.terminate()  # o runner trata SIGTERM e grava o estado antes de sair
 
 
+class Identificador(threading.Thread):
+    """Confere nos catálogos se as faixas curtas têm versão completa, sem parar os downloads.
+
+    Separado do Worker porque ele fica ocupado durante uma rodada, e a Apple aceita só ~20 pedidos por minuto."""
+
+    def __init__(self, base, worker=None, interval=10):
+        super().__init__(daemon=True, name='identificador')
+        self.base, self.worker, self.interval = Path(base), worker, interval
+        self.wake, self.stopping = threading.Event(), threading.Event()
+
+    def run(self):
+        while not self.stopping.is_set():
+            self.cycle()
+            self.wake.wait(self.interval)
+            self.wake.clear()
+
+    def cycle(self):
+        for root in playlists(self.base):
+            try:
+                if not versao_completa.load(root).get('trabalho'):
+                    continue
+                while not self.stopping.is_set() and versao_completa.step(root):
+                    pass
+                if self.worker:
+                    self.worker.wake.set()   # aplica as trocas pedidas
+            except Exception as exc:
+                log(f'{root.name}: conferência das durações: {type(exc).__name__}: {exc}')
+
+    def stop(self):
+        self.stopping.set()
+        self.wake.set()
+
+
 def choose_folder(initial=None, run=subprocess.run, prompt='Escolha onde salvar as faixas prontas'):
     """Seletor de pasta nativo do macOS (tem o botão Nova Pasta). None se cancelado."""
     prompt = prompt.replace('"', "'")
@@ -401,6 +450,9 @@ class Painel:
                  biblioteca_path=None, biblioteca_validator=None, revealer=reveal_in_finder):
         self.base, self.worker, self.port = Path(base).expanduser(), worker, port
         self.biblioteca_path, self.biblioteca_validator, self.revealer = biblioteca_path, biblioteca_validator, revealer
+        self.identificador = None   # criado no main; sem ele, o pedido fica guardado no versoes.json
+        if worker is not None:
+            worker.conferir = self.conferir_biblioteca
         self.shares_config = shares_config
         self.lista_fetch = lista_fetch   # leitura da playlist na fonte (os testes trocam por uma falsa)
         self.catalogos_path, self.catalogos_opener = catalogos_path, catalogos_opener
@@ -463,6 +515,35 @@ class Painel:
                 f"voltaram {result['voltaram_para_busca']} ({result['arquivos_no_computador']} arquivos vistos)")
         return result
 
+    def conferir_duracoes(self, root):
+        """Pede a conferência das faixas curtas nos catálogos. Nunca derruba a importação."""
+        try:
+            total = versao_completa.start(root)
+        except Exception as exc:
+            log(f'{Path(root).name}: conferir durações: {type(exc).__name__}: {exc}')
+            return 0
+        if total and self.identificador:
+            self.identificador.wake.set()
+        return total
+
+    def recarregar(self, root, body):
+        for key in ('trazer_excluidas', 'versoes_completas', 'retomar'):
+            if not isinstance(body.get(key), bool):
+                raise ValueError(f'Informe {key}: true ou false.')
+        result = recarregar.run(root, APP_DIR, fetch=self.lista_fetch, api=self.worker.api() if self.worker else None,
+                                restore_excluded=body['trazer_excluidas'])
+        registrar(eventos.record, root, 'playlist_recarregada', detalhes={key: result.get(key) for key in (
+            'novas', 'sairam', 'voltaram', 'excluidas_de_volta', 'apagadas_de_volta', 'rebuscadas')})
+        result['biblioteca'] = self.conferir_biblioteca(root)   # quem já existe não é buscado
+        result['curtas'] = self.conferir_duracoes(root) if body['versoes_completas'] and result['regras_novas'] else 0
+        if body['retomar'] and (root / 'PARAR').exists():   # só desfaz a pausa; nunca liga uma playlist não iniciada
+            (root / 'PARAR').unlink()
+            registrar(eventos.record, root, 'downloads_ligados')
+        if self.worker:
+            self.worker.wake.set()
+        result['situacao'] = painel_estado.playlist_state(root, now())['situacao']
+        return dict(result, ok=True)
+
     def compartilhamento(self):
         resumo = {'ativo': compartilhamento.carregar(self.base)['ativo'], 'pastas': []}
         if self.shares_config is not None:
@@ -511,6 +592,7 @@ class Painel:
         if pasta and painel_estado.is_playlist(self.base / pasta):   # já tenho alguma no computador?
             registrar(eventos.imported, self.base / pasta, detalhes={'faixas': result.get('faixas')})
             result['biblioteca'] = self.conferir_biblioteca(self.base / pasta)
+            result['curtas'] = self.conferir_duracoes(self.base / pasta)
         if self.worker:
             self.worker.wake.set()   # compartilha a pasta nova no próximo ciclo
         return result
@@ -618,6 +700,10 @@ class Painel:
             if self.worker:
                 self.worker.wake.set()
             return dict(result, ok=True)
+        elif path == '/api/recarregar-previa':
+            return dict(recarregar.preview(root), ok=True)
+        elif path == '/api/recarregar':
+            return self.recarregar(root, body)
         elif path == '/api/conferir-biblioteca':
             result = self.conferir_biblioteca(root)
             if result.get('erro'):
@@ -651,7 +737,7 @@ class Painel:
             if self.worker:
                 self.worker.wake.set()
             return dict(result, ok=True)
-        elif path in ('/api/editar', '/api/excluir'):
+        elif path in ('/api/editar', '/api/excluir', '/api/versao-completa', '/api/ficar-com-curta'):
             return self.editar_ou_excluir(root, path, body)
         elif path == '/api/abrir':
             target = Path(painel_estado.playlist_state(root, now())['destino']) if body.get('alvo') == 'destino' else root
@@ -693,6 +779,10 @@ class Painel:
             if not edicoes.confirmed(body.get('confirmacao')):
                 raise ValueError(f'Para excluir, digite a palavra "{edicoes.CONFIRM_WORD}".')
             op = {'op': 'excluir', 'position': position}
+        elif path == '/api/versao-completa':
+            op = versao_completa.op_from_offer(root, position)
+        elif path == '/api/ficar-com-curta':
+            op = {'op': 'ficar_com_curta', 'position': position}
         else:
             names, title = edicoes.clean_input(body.get('artistas'), body.get('titulo'))
             op = {'op': 'editar', 'position': position, 'artists': names, 'title': title}
@@ -717,6 +807,8 @@ class Painel:
         for refused in result['recusados']:
             if refused.get('position') == position:
                 raise ValueError(refused['motivo'])
+        if op['op'] == 'versao_completa':
+            self.conferir_biblioteca(root, [position])   # a completa já está no computador?
         if self.worker:
             self.worker.wake.set()
         return {'ok': True, 'aplicado': True}
@@ -826,10 +918,13 @@ def main(argv=None):
     worker = None if args.sem_worker else Worker(args.base, shares_config=slskd_conta.CONFIG,
                                                 transfers_db=slskd_conta.CONFIG.parent / 'data' / 'transfers.db')
     painel = Painel(args.base, worker, port=args.port, shares_config=slskd_conta.CONFIG)
+    if worker:
+        painel.identificador = Identificador(args.base, worker)
     server = ThreadingHTTPServer(('127.0.0.1', args.port), make_handler(painel))
     registrar(eventos.record_general, args.base, 'painel_abriu')
     if worker:
         worker.start()
+        painel.identificador.start()
     log(f'painel em http://127.0.0.1:{args.port}/ (base {args.base})')
     try:
         server.serve_forever()
@@ -838,6 +933,7 @@ def main(argv=None):
     finally:
         if worker:
             worker.stop()
+            painel.identificador.stop()
         server.server_close()
     return 0
 

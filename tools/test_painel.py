@@ -812,6 +812,44 @@ class AtualizarListaServerTests(ServerFixture, unittest.TestCase):
         self.assertIn('privada', result['erro'])
         self.assertIn('achei 1', result['erro'])
 
+    def test_reload_endpoint_brings_back_and_resumes_only_when_asked(self):
+        data = json.loads((self.root / 'playlist.json').read_text())
+        data.update(playlist_id='PX', source='spotify')
+        data['tracks'][0]['excluded'] = True
+        (self.root / 'playlist.json').write_text(json.dumps(data))
+        (self.root / 'PARAR').write_text('x')
+        clean = [{k: v for k, v in t.items() if k != 'excluded'} for t in data['tracks']]
+        self.fresh = lambda: ({'playlist_id': 'PX', 'source': 'spotify', 'tracks': clean,
+                               'expected_count_from_public_playlist': len(clean)}, {})
+        body = {'pasta': 'Minha', 'trazer_excluidas': True, 'versoes_completas': True, 'retomar': False}
+        with mock.patch.object(self.painel, 'conferir_biblioteca', return_value={}):
+            self.assertEqual(self.painel.action('/api/recarregar-previa', {'pasta': 'Minha'})['excluidas'], ['Artista - Faixa 1'])
+            result = self.painel.action('/api/recarregar', body)
+            self.assertEqual((result['excluidas_de_volta'], result['curtas']), (1, 0))   # regras antigas: não troca as curtas
+            self.assertTrue((self.root / 'PARAR').exists())
+            self.painel.action('/api/recarregar', dict(body, retomar=True))
+            self.assertFalse((self.root / 'PARAR').exists())
+            with self.assertRaises(ValueError):
+                self.painel.action('/api/recarregar', {'pasta': 'Minha'})
+
+    def test_offer_can_be_accepted_or_refused_in_the_panel(self):
+        def store():
+            track = json.loads((self.root / 'playlist.json').read_text())['tracks'][0]
+            (self.root / 'versoes.json').write_text(json.dumps({'faixas': {'1': {
+                'titulo': track['title'], 'duracao_ms': track['duration_ms'], 'em': NOW, 'resultado': {
+                    'status': 'completa', 'segundos': 438, 'confianca': 'media', 'fontes': ['YouTube'], 'titulo': 'v',
+                    'link': None, 'titulos': ['v'], 'titulos_catalogo': []}}}}))
+        store()
+        with mock.patch.object(self.painel, 'conferir_biblioteca', return_value={}):
+            self.assertTrue(self.painel.action('/api/versao-completa', {'pasta': 'Minha', 'posicao': 1})['aplicado'])
+            row = self.painel.playlist('Minha')['faixas'][0]
+            self.assertEqual((row['duracao'], row['versao_trocada']['duracao_curta']), ('7:18', '0:01'))
+            self.painel.action('/api/ficar-com-curta', {'pasta': 'Minha', 'posicao': 1})
+            row = self.painel.playlist('Minha')['faixas'][0]
+            self.assertEqual((row['titulo'], row['versao_trocada'], row['versao_oferta']), ('Faixa 1', None, None))
+            with self.assertRaises(ValueError):
+                self.painel.action('/api/versao-completa', {'pasta': 'Minha', 'posicao': 2})
+
     def test_importing_an_existing_playlist_offers_the_update_instead_of_duplicating(self):
         status, result = self.call('POST', '/api/importar', {'link': 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M', 'destino': '/x'})
         self.assertEqual((status, result['ok'], result['existente']), (200, False, 'Sp'))

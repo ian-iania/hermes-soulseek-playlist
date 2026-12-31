@@ -90,6 +90,10 @@ dialog.tela { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; 
 .ajuda-card { border: 1px solid var(--control); border-radius: 12px; padding: 14px; margin: 14px; background: var(--surface); }
 .ajuda-card p { margin: 0 0 8px; }
 .mais-ajuda { font-size: 12.5px; margin-left: 6px; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; background: none; border: 0; padding: 0; font-weight: 600; }
+dialog .opcao { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; }
+dialog .opcao input { width: auto; margin: 3px 0 0; flex: none; }
+dialog .opcao label { font-weight: 400; margin: 0; }
+dialog .opcao[hidden] { display: none; }
 dialog::backdrop { background: rgba(0,0,0,.6); }
 dialog label { display: block; font-weight: 600; margin: 12px 0 4px; }
 dialog textarea { width: 100%; font: inherit; padding: 7px 10px; border: 1px solid var(--control); border-radius: 8px; background: var(--bg); color: var(--text); resize: vertical; }
@@ -253,6 +257,22 @@ button.perigo.primary, button.perigo.primary:hover:not(:disabled) { background: 
     <div class="acoes" style="justify-content:flex-end">
       <button type="button" id="excluir-cancelar">Cancelar</button>
       <button type="submit" class="primary perigo" id="excluir-confirmar" disabled>Excluir</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-recarregar">
+  <form id="form-recarregar">
+    <h3 style="margin:0 0 4px">Recarregar <span id="rec-nome"></span></h3>
+    <div class="ajuda">O app lê a playlist de novo na fonte. O que você já tem não é buscado nem entra na fila; o que falta é buscado de novo.</div>
+    <div id="rec-previa" class="original">Conferindo…</div>
+    <div class="opcao"><input type="checkbox" id="rec-excluidas" checked><label for="rec-excluidas">Trazer de volta as faixas que excluí</label></div>
+    <div class="opcao"><input type="checkbox" id="rec-curtas" checked><label for="rec-curtas">Trocar as faixas curtas pela versão completa. A curta só vai para a Lixeira depois que a completa chegar; se não existir completa, a curta fica.</label></div>
+    <div class="opcao" id="rec-linha-retomar"><input type="checkbox" id="rec-retomar" checked><label for="rec-retomar">Retomar os downloads (esta playlist está pausada)</label></div>
+    <div id="msg-rec"></div>
+    <div class="acoes" style="justify-content:flex-end">
+      <button type="button" id="rec-cancelar">Cancelar</button>
+      <button type="submit" class="primary" id="rec-confirmar" disabled>Recarregar</button>
     </div>
   </form>
 </dialog>
@@ -549,6 +569,8 @@ function desenharDetalhe() {
   if (d.fonte === 'manual') botoes.push(el('button', { title: 'Digita mais faixas no fim desta lista', onclick: () => abrirAdicionar(d) }, 'Adicionar faixas'));
   else botoes.push(el('button', { title: 'Lê a playlist na fonte e acrescenta as faixas novas, sem tocar nas que já estão prontas',
     onclick: () => atualizarLista(pasta, true) }, 'Atualizar lista'));
+  if (d.fonte !== 'manual') botoes.push(el('button', { title: 'Lê a playlist de novo, traz de volta o que você apagou e troca as faixas curtas pela versão completa',
+    onclick: () => abrirRecarregar(d) }, 'Recarregar'));
   botoes.push(el('button', { onclick: () => acao('/api/abrir', { pasta, alvo: 'destino' }) }, 'Abrir pasta das prontas'));
   if (estado.biblioteca && estado.biblioteca.ativo) botoes.push(el('button', {
     title: 'Procura de novo no seu computador as faixas que ainda faltam (veja as pastas em "Biblioteca", no topo)',
@@ -577,6 +599,11 @@ function desenharDetalhe() {
     : `${d.indisponiveis} vídeos da playlist estão indisponíveis no YouTube (removidos ou bloqueados aqui) e ficaram de fora.`));
   const menores = d.faixas.filter(f => f.qualidade_menor_local && f.grupo !== 'ja_tenho').length;
   if (menores) avisos.push(el('div', { class: 'aviso' }, `${menores} faixa(s) estão no computador só em qualidade menor (abaixo de MP3 320 ou com perda) e serão baixadas na qualidade certa.`));
+  const vc = d.versoes_conferindo, ofertas = d.faixas.filter(f => f.versao_oferta).length;
+  if (vc) avisos.push(el('div', { class: 'aviso' }, vc.esperando_ate
+    ? 'Um catálogo não respondeu; a conferência das faixas curtas continua às ' + dataHora(vc.esperando_ate) + '.'
+    : `Procurando a versão completa das faixas com menos de 5 minutos: ${vc.conferidas} de ${vc.total} conferidas.`));
+  if (ofertas) avisos.push(el('div', { class: 'aviso' }, `${ofertas} faixa(s) curta(s) parecem ter versão completa, mas a fonte é menos segura: confira na lista e escolha.`));
   const comPalpite = d.faixas.filter(f => f.palpite).length;
   if (k.revisao) avisos.push(el('div', { class: 'aviso' }, `${k.revisao} faixa(s) em "Revisar": não serão buscadas até você editar o artista, o título ou a duração que falta, ou excluir as que não são música.` +
     (comPalpite ? ` Para ${comPalpite} delas os catálogos têm um palpite: confira e clique em "Usar palpite".` : '')));
@@ -645,7 +672,7 @@ function desenharTabela() {
         f.fonte === 'youtube' && f.titulo_video ? el('div', { class: 'video' },
           [f.titulo_video !== f.titulo ? 'Vídeo: ' + f.titulo_video : null, f.canal ? 'canal ' + f.canal : null].filter(Boolean).join(' · ') + ' ',
           f.link ? el('a', { href: f.link, target: '_blank', rel: 'noopener noreferrer' }, 'abrir no YouTube') : null) : null,
-        f.palpite ? blocoPalpite(f) : null),
+        f.palpite ? blocoPalpite(f) : null, blocoVersao(f)),
       el('td', { class: 'num' }, f.duracao || ''),
       el('td', { class: 'st' }, el('span', { class: 'status' }, dot(SEG_COLOR[seg]), el('span', { 'aria-hidden': 'true' }, icone), f.rotulo),
         f.tentativas_rebusca ? el('span', { class: 'volta', title: 'Vezes que voltou para a busca' }, '↻ ' + f.tentativas_rebusca) : null),
@@ -702,6 +729,27 @@ function blocoPalpite(f) {
       p.duration_ms && f.sem_duracao ? ' (' + duracaoTexto(p.duration_ms) + ')' : '',
       el('span', { class: 'rot' }, ' · ' + p.fontes.join(', '))),
     el('button', { class: 'small primary', onclick: ev => usarPalpite(ev, f) }, 'Usar palpite'));
+}
+function blocoVersao(f) {
+  const o = f.versao_oferta, t = f.versao_trocada;
+  const abrir = link => link ? el('a', { href: link, target: '_blank', rel: 'noopener noreferrer' }, 'ouvir') : null;
+  if (o && !f.pendente) return el('div', { class: 'palpite', title: 'Encontrada fora do Soulseek. Nada muda até você escolher.' },
+    el('span', {}, el('span', { class: 'rot' }, 'Existe versão de '), el('strong', {}, o.duracao), el('span', { class: 'rot' }, ' · ' + o.fontes.join(', ') + ' · '), abrir(o.link)),
+    el('button', { class: 'small primary', onclick: ev => escolherVersao(ev, f, '/api/versao-completa') }, 'Buscar a completa'),
+    el('button', { class: 'small', onclick: ev => escolherVersao(ev, f, '/api/ficar-com-curta') }, 'Ficar com a curta'));
+  if (!t) return null;
+  const texto = 'Versão completa (a curta tem ' + (t.duracao_curta || '?') + ')' +
+    (t.erro_lixeira ? '. A curta não foi para a Lixeira: ' + t.erro_lixeira : t.curta_no_disco ? '. A curta fica no disco até esta chegar' : t.curta_na_lixeira ? '. A curta está na Lixeira' : '');
+  return el('div', { class: 'palpite' }, el('span', { class: 'rot' }, texto),
+    t.pode_voltar && !f.pendente ? el('button', { class: 'small', onclick: ev => escolherVersao(ev, f, '/api/ficar-com-curta') }, 'Ficar com a curta') : null);
+}
+async function escolherVersao(ev, f, caminho) {
+  ev.target.disabled = true;
+  try {
+    const r = await api(caminho, { pasta: detalhe.pasta, posicao: f.posicao });
+    aviso(r.aplicado === false ? r.mensagem : caminho.endsWith('curta') ? 'Certo: esta faixa fica com a versão curta.' : 'A versão completa entrou na fila. A curta só sai do disco quando ela chegar.');
+    ultimaChave = ''; await atualizar();
+  } catch (e) { alert(e.message); ev.target.disabled = false; }
 }
 async function usarPalpite(ev, f) {
   const p = f.palpite, corpo = { pasta: detalhe.pasta, posicao: f.posicao, artistas: p.artists, titulo: p.title, palpite: true };
@@ -793,7 +841,10 @@ document.getElementById('importar').onclick = async () => {
       msg.replaceChildren(el('div', { class: 'aviso' }, r.mensagem + ' '),
         el('button', { type: 'button', class: 'primary', onclick: async () => {
           dlg.close(); document.getElementById('link').value = ''; selecionada = r.existente;
-          await atualizarLista(r.existente, false); } }, 'Atualizar a lista desta playlist'));
+          await atualizarLista(r.existente, false); } }, 'Atualizar a lista desta playlist'),
+        ' ', el('button', { type: 'button', title: 'Traz de volta o que você apagou e troca as curtas pela versão completa', onclick: async () => {
+          dlg.close(); document.getElementById('link').value = ''; selecionada = r.existente;
+          await atualizar(); if (detalhe && detalhe.pasta === r.existente) abrirRecarregar(detalhe); } }, 'Recarregar'));
       return;
     }
     try { localStorage.setItem('destino', destino); } catch (e) {}
@@ -945,6 +996,43 @@ document.getElementById('form-excluir').addEventListener('submit', async ev => {
     else dlgExcluir.close();
     await atualizar();
   } catch (e) { msgExcluir.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); botaoExcluir.disabled = !palavraOk(); }
+});
+
+// Recarregar ------------------------------------------------------------------
+const dlgRec = document.getElementById('dlg-recarregar'), msgRec = document.getElementById('msg-rec');
+const botaoRec = document.getElementById('rec-confirmar'), previaRec = document.getElementById('rec-previa');
+let pastaRec = null;
+async function abrirRecarregar(d) {
+  pastaRec = d.pasta; msgRec.replaceChildren(); botaoRec.disabled = true; botaoRec.textContent = 'Recarregar';
+  document.getElementById('rec-nome').textContent = d.nome; previaRec.textContent = 'Conferindo…';
+  for (const id of ['rec-excluidas', 'rec-curtas', 'rec-retomar']) document.getElementById(id).checked = true;
+  document.getElementById('rec-linha-retomar').hidden = d.situacao !== 'pausada';
+  dlgRec.showModal();
+  try {
+    const p = await api('/api/recarregar-previa', { pasta: d.pasta });
+    const lista = (rot, nomes) => nomes.length ? el('details', {}, el('summary', {}, `${nomes.length} ${rot}`), el('ul', { style: 'margin:4px 0;padding-left:18px' }, ...nomes.map(n => el('li', {}, n)))) : el('div', {}, `Nenhuma ${rot}`);
+    previaRec.replaceChildren(lista('faixa(s) excluída(s) no app', p.excluidas), lista('faixa(s) baixada(s) cujo arquivo foi apagado do disco: voltam para a fila', p.apagadas),
+      el('div', {}, `${p.curtas} faixa(s) com menos de 5 minutos para conferir`));
+    const curtas = document.getElementById('rec-curtas'); curtas.disabled = !p.regras_novas;
+    if (!p.regras_novas) { curtas.checked = false; previaRec.append(el('div', { class: 'aviso' }, 'Para trocar as curtas, clique antes em "Atualizar para as regras novas".')); }
+    botaoRec.disabled = false;
+  } catch (e) { previaRec.textContent = e.message; }
+}
+document.getElementById('rec-cancelar').onclick = () => dlgRec.close();
+document.getElementById('form-recarregar').addEventListener('submit', async ev => {
+  ev.preventDefault(); if (botaoRec.disabled) return;
+  botaoRec.disabled = true; botaoRec.textContent = 'Recarregando…'; msgRec.replaceChildren();
+  const marcado = id => document.getElementById(id).checked;
+  try {
+    const r = await api('/api/recarregar', { pasta: pastaRec, trazer_excluidas: marcado('rec-excluidas'), versoes_completas: marcado('rec-curtas'),
+      retomar: !document.getElementById('rec-linha-retomar').hidden && marcado('rec-retomar') });
+    const partes = [[r.novas, 'nova(s)'], [r.excluidas_de_volta, 'excluída(s) de volta'], [r.apagadas_de_volta, 'apagada(s) do disco de volta à fila'],
+      [r.rebuscadas, 'não achada(s) para buscar de novo'], [r.curtas, 'curta(s) em conferência']].filter(([n]) => n).map(([n, t]) => `${n} ${t}`);
+    dlgRec.close();
+    aviso('Playlist recarregada: ' + (partes.join('; ') || 'nada mudou') + '.' + (r.biblioteca && r.biblioteca.erro ? ' ' + r.biblioteca.erro : '') +
+      (r.situacao === 'pausada' ? ' Está pausada: clique em Retomar para buscar.' : r.situacao === 'nao_iniciada' ? ' Clique em "Iniciar downloads" para buscar.' : ''));
+    ultimaChave = ''; await atualizar();
+  } catch (e) { msgRec.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); botaoRec.disabled = false; botaoRec.textContent = 'Recarregar'; }
 });
 
 // Excluir playlist ------------------------------------------------------------

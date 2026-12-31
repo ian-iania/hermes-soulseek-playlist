@@ -21,6 +21,7 @@ from collections import Counter
 from pathlib import Path
 
 import retry_policy
+import versao_completa
 from runner import EDIT_REQUEST_FILE, Runner, atomic_json, single_instance, track_identity
 
 CONFIRM_WORD = 'excluir'
@@ -123,6 +124,8 @@ def check(root, op):
         if blocker:
             raise ValueError(blocker)
         _check_duration(track, op)
+    elif op['op'] in versao_completa.OPS:
+        versao_completa.check_op(root, track, op)
     elif track.get('excluded'):
         raise ValueError('Esta faixa já foi excluída.')
     return track
@@ -157,6 +160,7 @@ def _edit(track, record, root, now, op):
                      duration_from=op.get('duration_from') or 'usuario')
     if op.get('palpite'):
         track['accepted_guess'] = op['palpite']
+    track.pop('titulos_equivalentes', None)       # idem os nomes da versão completa
     track.pop('alternativas', None)               # nomes de catálogo eram do nome antigo
     track.pop('alternativas_consultadas_em', None)
     if record is not None:
@@ -215,6 +219,9 @@ def apply(root, now=None, api=None):
                     duration = clean_duration(op.get('duration_ms'))
                     _check_duration(track, dict(op, duration_ms=duration))
                     _edit(track, record, root, now, dict(op, artists=names, title=title, duration_ms=duration))
+                elif op.get('op') in versao_completa.OPS:
+                    versao_completa.check_op(root, track, op)
+                    versao_completa.apply_op(root, track, record, now, op, api)
                 elif op.get('op') == 'excluir':
                     if track.get('excluded'):
                         raise ValueError('Esta faixa já foi excluída.')
@@ -226,7 +233,7 @@ def apply(root, now=None, api=None):
                 else:
                     raise ValueError('Pedido desconhecido')
                 done.append({'position': track['position'], 'op': op['op']})
-            except (LookupError, ValueError) as exc:
+            except (LookupError, ValueError, OSError) as exc:
                 refused.append({'position': op.get('position'), 'op': op.get('op'), 'motivo': str(exc)})
         if done:
             atomic_json(root / 'playlist.json', catalog)
