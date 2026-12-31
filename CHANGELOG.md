@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 1.12.0
+
+- **Cadastro manual**: em **+ Nova playlist**, a opção **Digitar as faixas** cria uma playlist sem link do Spotify ou do YouTube. Uma faixa por linha, no formato `Artista - Título (versão) 6:15`.
+- A duração é opcional. Sem ela, a faixa fica em "Revisar" e não é buscada até você informar a duração em **Editar**.
+- **Adicionar faixas** acrescenta músicas a uma playlist digitada; as que já estão na lista são ignoradas.
+- Como nas importações, os downloads começam desligados.
+
 ## 1.10.0
 
 - **Marca nova**: símbolo em forma de G, em que a barra amarela é a faixa encontrada. Está no topo das páginas, no ícone da aba e no ícone do app no Mac. Arquivos em `docs/marca`.

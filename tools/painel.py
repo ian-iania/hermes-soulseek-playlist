@@ -34,6 +34,7 @@ import compartilhamento  # noqa: E402
 import edicoes  # noqa: E402
 import eventos  # noqa: E402
 import excluir_playlist  # noqa: E402
+import manual_import  # noqa: E402
 import nomes_alternativos  # noqa: E402
 import painel_estado  # noqa: E402
 import palpites  # noqa: E402
@@ -504,6 +505,16 @@ class Painel:
             self.worker.slskd['verificado_em'] = None  # reconsulta já no próximo pedido
             self.worker.wake.set()
 
+    def _importada(self, result):
+        """Fim comum de toda playlist nova: registra, confere o computador e avisa o worker."""
+        pasta = result.get('pasta') if isinstance(result, dict) else None
+        if pasta and painel_estado.is_playlist(self.base / pasta):   # já tenho alguma no computador?
+            registrar(eventos.imported, self.base / pasta, detalhes={'faixas': result.get('faixas')})
+            result['biblioteca'] = self.conferir_biblioteca(self.base / pasta)
+        if self.worker:
+            self.worker.wake.set()   # compartilha a pasta nova no próximo ciclo
+        return result
+
     def action(self, path, body):
         if path == '/api/importar':
             existing = playlist_import.find_existing(self.base, body.get('link'))
@@ -511,14 +522,10 @@ class Painel:
                 return {'ok': False, 'existente': existing,
                         'mensagem': f'Esta playlist já está no painel (pasta "{existing}"). Nada foi importado.'}
             destino = str(body.get('destino') or '').strip()
-            result = self.importer(self.base, body.get('link'), destino)
-            pasta = result.get('pasta') if isinstance(result, dict) else None
-            if pasta and painel_estado.is_playlist(self.base / pasta):   # já tenho alguma no computador?
-                registrar(eventos.imported, self.base / pasta, detalhes={'faixas': result.get('faixas')})
-                result['biblioteca'] = self.conferir_biblioteca(self.base / pasta)
-            if self.worker:
-                self.worker.wake.set()   # compartilha a pasta nova no próximo ciclo
-            return result
+            return self._importada(self.importer(self.base, body.get('link'), destino))
+        if path == '/api/criar-manual':   # faixas digitadas, sem link; downloads desligados como na importação
+            destino = str(body.get('destino') or '').strip()
+            return self._importada(manual_import.create_project(self.base, body.get('nome'), body.get('faixas'), destino))
         if path == '/api/conta-soulseek':
             try:
                 saved = self.conta.change(body.get('usuario'), body.get('senha'))
@@ -600,6 +607,14 @@ class Painel:
             registrar(eventos.record, root, 'lista_atualizada',
                       detalhes={key: result.get(key) for key in ('novas', 'sairam', 'voltaram')})
             result['biblioteca'] = self.conferir_biblioteca(root)   # as novas e as que ainda faltam: estão no disco?
+            if self.worker:
+                self.worker.wake.set()
+            return dict(result, ok=True)
+        elif path == '/api/adicionar-faixas':
+            result = manual_import.add_tracks(root, body.get('faixas'))
+            registrar(eventos.record, root, 'lista_atualizada',
+                      detalhes={'novas': result['novas'], 'sairam': 0, 'voltaram': 0})
+            result['biblioteca'] = self.conferir_biblioteca(root)
             if self.worker:
                 self.worker.wake.set()
             return dict(result, ok=True)

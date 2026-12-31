@@ -172,6 +172,8 @@ def update(root, opener=None, now=None, api=None, fetch=None):
     if not isinstance(current, dict) or not current.get('playlist_id'):
         raise ValueError('Esta pasta não tem o link da playlist (playlist.json sem playlist_id).')
     source = source_of(current)
+    if source == 'manual':
+        raise ValueError('Esta playlist foi digitada, não tem link para ler de novo. Use "Adicionar faixas".')
     try:
         fresh, originals = (fetch or playlist_import.fetch_catalog)(source, link_of(current), opener=opener)
     except playlist_import.ImportacaoError as exc:
