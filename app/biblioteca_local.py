@@ -227,8 +227,8 @@ def name_matches(track, index):
         names = _artist_names(reading)
         if not names or not reading.get('title'):
             continue
-        target = matching._title(reading['title'])
-        keys = (target,) + tuple(' '.join(names[:n]) + ' ' + target for n in range(1, len(names) + 1))
+        keys = [prefix + target for target in matching.accepted_titles(reading)
+                for prefix in [''] + [' '.join(names[:n]) + ' ' for n in range(1, len(names) + 1)]]
         for key in keys:
             for path, relative in index.get(key, ()):
                 if path in seen or (' ' + names[0] + ' ') not in (' ' + matching._title(relative) + ' '):
