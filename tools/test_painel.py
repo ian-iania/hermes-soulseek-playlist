@@ -922,6 +922,27 @@ class AnalyticsServerTests(ServerFixture, unittest.TestCase):
         self.assertIn('href="/analytics"', (Path(painel.__file__).parent / 'painel' / 'index.html').read_text(encoding='utf-8'))
 
 
+class CadastroManualServerTests(ServerFixture, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.painel.biblioteca_path = self.base / 'biblioteca.json'
+        painel.biblioteca_local.save_config({'ativo': False, 'pastas': []}, self.painel.biblioteca_path)
+
+    def test_create_and_add_without_starting_downloads(self):
+        status, result = self.call('POST', '/api/criar-manual', {
+            'nome': 'Jimi Jules Nova', 'faixas': 'Jimi Jules - Whisper To Me', 'destino': str(self.base / 'DJ')})
+        self.assertEqual((status, result['faixas']), (200, 1))
+        status, result = self.call('POST', '/api/adicionar-faixas', {'pasta': 'Jimi Jules Nova', 'faixas': 'A - B 5:00'})
+        self.assertEqual((status, result['novas']), (200, 1))
+        state = self.call('GET', '/api/playlist?pasta=Jimi%20Jules%20Nova')[1]
+        self.assertEqual((state['situacao'], len(state['faixas'])), ('nao_iniciada', 2))
+
+    def test_error_is_shown_to_the_user(self):
+        status, result = self.call('POST', '/api/criar-manual', {'nome': 'X', 'faixas': 'errada', 'destino': str(self.base)})
+        self.assertEqual(status, 400)
+        self.assertIn('Linha 1', result['erro'])
+
+
 class PaginaTests(unittest.TestCase):
     def test_import_warns_that_nothing_was_downloaded_and_points_to_the_button(self):
         html = (Path(__file__).parent / 'painel' / 'index.html').read_text(encoding='utf-8')

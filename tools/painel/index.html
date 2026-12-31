@@ -96,6 +96,9 @@ dialog .opcao label { font-weight: 400; margin: 0; }
 dialog .opcao[hidden] { display: none; }
 dialog::backdrop { background: rgba(0,0,0,.6); }
 dialog label { display: block; font-weight: 600; margin: 12px 0 4px; }
+dialog textarea { width: 100%; font: inherit; padding: 7px 10px; border: 1px solid var(--control); border-radius: 8px; background: var(--bg); color: var(--text); resize: vertical; }
+.modos { display: flex; gap: 6px; margin: 10px 0; }
+.modos button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 dialog input { width: 100%; font: inherit; padding: 7px 10px; border: 1px solid var(--control); border-radius: 8px; background: var(--bg); color: var(--text); }
 .linha { display: flex; gap: 8px; }
 .ajuda { color: var(--muted); font-size: 12px; margin-top: 4px; }
@@ -142,17 +145,30 @@ button.perigo.primary, button.perigo.primary:hover:not(:disabled) { background: 
 </header>
 <main>
   <nav id="lista"><div class="vazio">Carregando…</div></nav>
-  <section id="detalhe"><div class="vazio-grande">Importe uma playlist do Spotify ou do YouTube para começar.</div></section>
+  <section id="detalhe"><div class="vazio-grande">Importe uma playlist do Spotify ou do YouTube, ou digite as faixas, para começar.</div></section>
 </main>
 
 <dialog id="dlg">
   <form method="dialog" id="form-nova">
     <h3 style="margin:0 0 4px">Nova playlist</h3>
+    <div class="modos" role="group" aria-label="Como criar a playlist">
+      <button type="button" id="modo-link" aria-pressed="true">Com um link</button>
+      <button type="button" id="modo-manual" aria-pressed="false">Digitar as faixas</button>
+    </div>
+    <div id="bloco-link">
     <div class="ajuda">Cole o link de uma playlist do Spotify ou do YouTube. São lidas no máximo as 100 primeiras faixas. Do YouTube só se lê a lista de nomes; as músicas sempre vêm do Soulseek. <button type="button" class="mais-ajuda" data-ajuda="spotify">Como deve ser o link?</button></div>
     <div class="aviso"><strong>A playlist não pode ser privada.</strong> O app lê a lista sem login. No Spotify ela precisa estar pública ("…" → "Tornar pública"); no YouTube, pública ou não listada. Só precisa ficar assim durante a importação; depois pode voltar a privada.</div>
     <label for="link">Link da playlist <span id="fonte-detectada"></span></label>
-    <input id="link" placeholder="open.spotify.com/playlist/…  ou  youtube.com/playlist?list=…" autocomplete="off" required>
+    <input id="link" placeholder="open.spotify.com/playlist/…  ou  youtube.com/playlist?list=…" autocomplete="off">
     <div class="ajuda">No YouTube, cada vídeo vira uma faixa. Títulos que não seguem o padrão "Artista - Título" (ou vídeos que não são música) ficam em "Revisar", onde dá para editar ou excluir.</div>
+    </div>
+    <div id="bloco-manual" hidden>
+      <label for="manual-nome">Nome da playlist</label>
+      <input id="manual-nome" autocomplete="off" maxlength="80" placeholder="Ex.: Jimi Jules Nova">
+      <label for="manual-faixas">Faixas</label>
+      <textarea id="manual-faixas" rows="7" spellcheck="false" placeholder="Jimi Jules, Modern Tales - Whisper To Me (Original Mix) 6:15"></textarea>
+      <div class="ajuda">Uma por linha: <strong>Artista - Título (versão)</strong>, com a duração no fim (6:15) se você souber. Vários artistas: separe por vírgula. Sem duração, a faixa entra na lista em "Revisar" até você informá-la em "Editar".</div>
+    </div>
     <label for="destino">Salvar as faixas prontas em</label>
     <div class="linha">
       <input id="destino" placeholder="/Users/voce/Music/DJ" autocomplete="off" required>
@@ -163,6 +179,21 @@ button.perigo.primary, button.perigo.primary:hover:not(:disabled) { background: 
     <div class="acoes" style="justify-content:flex-end">
       <button type="button" id="cancelar">Cancelar</button>
       <button type="button" class="primary" id="importar">Importar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-adicionar">
+  <form id="form-adicionar">
+    <h3 style="margin:0 0 4px">Adicionar faixas</h3>
+    <label for="adicionar-faixas">Faixas</label>
+    <textarea id="adicionar-faixas" rows="7" spellcheck="false" placeholder="Jimi Jules, Modern Tales - Whisper To Me (Original Mix) 6:15"></textarea>
+    <div class="ajuda">Uma por linha: <strong>Artista - Título (versão)</strong>, com a duração no fim (6:15) se você souber. Vários artistas: separe por vírgula. Sem duração, a faixa entra na lista em "Revisar" até você informá-la em "Editar".</div>
+    <div class="ajuda" id="adicionar-nota"></div>
+    <div id="msg-adicionar"></div>
+    <div class="acoes" style="justify-content:flex-end">
+      <button type="button" id="adicionar-cancelar">Cancelar</button>
+      <button type="submit" class="primary" id="adicionar-salvar">Adicionar</button>
     </div>
   </form>
 </dialog>
@@ -179,7 +210,7 @@ button.perigo.primary, button.perigo.primary:hover:not(:disabled) { background: 
     <div id="editar-duracao-bloco" hidden>
       <label for="editar-duracao">Duração (minutos:segundos)</label>
       <input id="editar-duracao" autocomplete="off" maxlength="8" placeholder="Ex.: 6:15" style="width:120px">
-      <div class="ajuda">Este vídeo não informa a duração. Ela é usada para conferir se o arquivo achado é a mesma faixa.</div>
+      <div class="ajuda">Esta faixa está sem duração. Ela é usada para conferir se o arquivo achado é a mesma faixa.</div>
     </div>
     <div class="ajuda">Mantenha a versão no título (ex.: "(Original Mix)", "(Extended Mix)"): ela é usada para achar a versão certa.</div>
     <div id="msg-editar"></div>
@@ -380,7 +411,7 @@ const el = (tag, props = {}, ...kids) => {
   return node;
 };
 const dot = color => el('span', { class: 'dot', style: 'background:' + color });
-const FONTE_NOME = { spotify: 'Spotify', youtube: 'YouTube' };
+const FONTE_NOME = { spotify: 'Spotify', youtube: 'YouTube', manual: 'Manual' };
 function fonteBadge(fonte) {
   // Ícone oficial só se o usuário o instalou em painel/fontes/ (o servidor diz quais existem).
   const nome = FONTE_NOME[fonte] || fonte || '';
@@ -523,7 +554,7 @@ async function atualizarLista(pasta, confirmar) {
 
 function desenharDetalhe() {
   const box = document.getElementById('detalhe');
-  if (!detalhe) { box.replaceChildren(el('div', { class: 'vazio-grande' }, estado.playlists.length ? 'Escolha uma playlist à esquerda.' : 'Importe uma playlist do Spotify ou do YouTube para começar.')); return; }
+  if (!detalhe) { box.replaceChildren(el('div', { class: 'vazio-grande' }, estado.playlists.length ? 'Escolha uma playlist à esquerda.' : 'Importe uma playlist do Spotify ou do YouTube, ou digite as faixas, para começar.')); return; }
   const d = detalhe, k = d.indicadores, pasta = d.pasta;
   const botoes = [];
   if (d.situacao === 'nao_iniciada') botoes.push(el('button', { class: 'primary', onclick: () => acao('/api/iniciar', { pasta },
@@ -535,9 +566,10 @@ function desenharDetalhe() {
     title: d.rebusca_pendente ? 'Já há um pedido de rebusca esperando a rodada atual terminar'
       : algoParaRebuscar ? 'Procura de novo as faixas que não foram achadas' : 'Nada para rebuscar: as faixas já estão na fila de busca',
     onclick: () => acao('/api/rebuscar', { pasta, posicoes: 'todas' }) }, d.rebusca_pendente ? 'Rebusca pedida…' : 'Rebuscar agora'));
-  botoes.push(el('button', { title: 'Lê a playlist na fonte e acrescenta as faixas novas, sem tocar nas que já estão prontas',
+  if (d.fonte === 'manual') botoes.push(el('button', { title: 'Digita mais faixas no fim desta lista', onclick: () => abrirAdicionar(d) }, 'Adicionar faixas'));
+  else botoes.push(el('button', { title: 'Lê a playlist na fonte e acrescenta as faixas novas, sem tocar nas que já estão prontas',
     onclick: () => atualizarLista(pasta, true) }, 'Atualizar lista'));
-  botoes.push(el('button', { title: 'Lê a playlist de novo, traz de volta o que você apagou e troca as faixas curtas pela versão completa',
+  if (d.fonte !== 'manual') botoes.push(el('button', { title: 'Lê a playlist de novo, traz de volta o que você apagou e troca as faixas curtas pela versão completa',
     onclick: () => abrirRecarregar(d) }, 'Recarregar'));
   botoes.push(el('button', { onclick: () => acao('/api/abrir', { pasta, alvo: 'destino' }) }, 'Abrir pasta das prontas'));
   if (estado.biblioteca && estado.biblioteca.ativo) botoes.push(el('button', {
@@ -573,7 +605,7 @@ function desenharDetalhe() {
     : `Procurando a versão completa das faixas com menos de 5 minutos: ${vc.conferidas} de ${vc.total} conferidas.`));
   if (ofertas) avisos.push(el('div', { class: 'aviso' }, `${ofertas} faixa(s) curta(s) parecem ter versão completa, mas a fonte é menos segura: confira na lista e escolha.`));
   const comPalpite = d.faixas.filter(f => f.palpite).length;
-  if (k.revisao) avisos.push(el('div', { class: 'aviso' }, `${k.revisao} faixa(s) em "Revisar": não serão buscadas até você editar o artista e o título, ou excluir as que não são música.` +
+  if (k.revisao) avisos.push(el('div', { class: 'aviso' }, `${k.revisao} faixa(s) em "Revisar": não serão buscadas até você editar o artista, o título ou a duração que falta, ou excluir as que não são música.` +
     (comPalpite ? ` Para ${comPalpite} delas os catálogos têm um palpite: confira e clique em "Usar palpite".` : '')));
   const rx = estado.slskd.reconexao;
   if (d.situacao !== 'nao_iniciada' && !estado.slskd.logado && rx && rx.estado === 'espera')
@@ -599,7 +631,7 @@ function desenharDetalhe() {
       d.entrega_mp3 ? el('span', { class: 'tag', title: 'Fonte sem perda (WAV, FLAC, AIFF, ALAC) é convertida para MP3 320; o original fica na pasta Sem perda' }, 'saída MP3 320') : null,
       d.faixas.some(f => f.sem_perda) ? el('span', { class: 'tag', title: 'Originais na subpasta Sem perda da pasta das prontas' }, d.faixas.filter(f => f.sem_perda).length + ' também sem perda') : null),
     el('div', { class: 'destino' }, 'Faixas prontas em: ' + d.destino),
-    ...(d.lista_verificada_em ? [el('div', { class: 'destino' }, 'Lista conferida com a fonte em ' + dataHora(d.lista_verificada_em) +
+    ...(d.lista_verificada_em && d.fonte !== 'manual' ? [el('div', { class: 'destino' }, 'Lista conferida com a fonte em ' + dataHora(d.lista_verificada_em) +
       (d.ultima_atualizacao_lista ? ' · última mudança: ' + resumoAtualizacao(d.ultima_atualizacao_lista).replace(/^Lista atualizada: /, '') : ''))] : []),
     ...(d.biblioteca_conferida ? [el('div', { class: 'destino' }, 'Conferida com o computador em ' + dataHora(d.biblioteca_conferida.em) +
       ` (${d.biblioteca_conferida.arquivos_no_computador} arquivos de música vistos` +
@@ -752,11 +784,21 @@ async function atualizar() {
 }
 
 const dlg = document.getElementById('dlg'), msg = document.getElementById('msg-nova');
+let manual = false;
+function modoNova(m) {
+  manual = m; msg.replaceChildren();
+  document.getElementById('bloco-link').hidden = m; document.getElementById('bloco-manual').hidden = !m;
+  document.getElementById('modo-link').setAttribute('aria-pressed', String(!m));
+  document.getElementById('modo-manual').setAttribute('aria-pressed', String(m));
+  document.getElementById('importar').textContent = m ? 'Criar playlist' : 'Importar';
+}
+document.getElementById('modo-link').onclick = () => modoNova(false);
+document.getElementById('modo-manual').onclick = () => { modoNova(true); document.getElementById('manual-nome').focus(); };
 document.getElementById('nova').onclick = () => {
   msg.replaceChildren();
   const campo = document.getElementById('destino');
   if (!campo.value.trim() && destinoPadrao) campo.value = destinoPadrao;   // nunca abre com a pasta em branco
-  dlg.showModal(); document.getElementById('link').focus();
+  dlg.showModal(); document.getElementById(manual ? 'manual-nome' : 'link').focus();
 };
 document.getElementById('cancelar').onclick = () => dlg.close();
 document.getElementById('escolher').onclick = async () => {
@@ -770,7 +812,23 @@ document.getElementById('escolher').onclick = async () => {
   } catch (e) { msg.replaceChildren(el('div', { class: 'aviso erro' }, e.message + ' Digite o caminho da pasta.')); }
   finally { botao.disabled = false; }
 };
+async function criarManual() {
+  const nome = document.getElementById('manual-nome').value.trim(), faixas = document.getElementById('manual-faixas').value;
+  const destino = document.getElementById('destino').value.trim();
+  if (!nome || !faixas.trim() || !destino) { msg.replaceChildren(el('div', { class: 'aviso erro' }, 'Informe o nome, as faixas e a pasta.')); return; }
+  const botao = document.getElementById('importar');
+  botao.disabled = true; msg.replaceChildren(el('div', { class: 'ajuda' }, 'Criando a playlist…'));
+  try {
+    const r = await api('/api/criar-manual', { nome, faixas, destino });
+    selecionada = r.pasta; dlg.close();
+    document.getElementById('manual-nome').value = document.getElementById('manual-faixas').value = '';
+    await atualizar();
+    perguntarIniciar(r);
+  } catch (e) { msg.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); }
+  finally { botao.disabled = false; }
+}
 document.getElementById('importar').onclick = async () => {
+  if (manual) return criarManual();
   const link = document.getElementById('link').value.trim(), destino = document.getElementById('destino').value.trim();
   if (!link || !destino) { msg.replaceChildren(el('div', { class: 'aviso erro' }, 'Informe o link e a pasta.')); return; }
   const botao = document.getElementById('importar');
@@ -835,6 +893,7 @@ function perguntarIniciar(r) {
   document.getElementById('iniciar-nome').textContent = r.nome || r.pasta;
   const b = r.biblioteca || {};
   document.getElementById('iniciar-resumo').textContent = `${r.faixas} faixa(s) na lista` +
+    (r.fonte === 'manual' && r.revisao ? `, ${r.revisao} sem duração (em "Revisar")` : '') +
     (r.cortada ? ` (a playlist tem ${r.total_publico}; só as 100 primeiras são lidas)` : '') + '.' +
     (b.erro ? ' ' + b.erro : b.mensagem ? ' ' + b.mensagem : '');
   document.getElementById('iniciar-agora').onclick = async () => {
@@ -847,6 +906,29 @@ document.getElementById('iniciar-depois').onclick = () => dlgIniciar.close();
 document.getElementById('link').addEventListener('input', e => {
   const fonte = detectarFonte(e.target.value);
   document.getElementById('fonte-detectada').replaceChildren(fonte ? fonteBadge(fonte) : '');
+});
+
+// Adicionar faixas a uma playlist digitada ---
+const dlgAdicionar = document.getElementById('dlg-adicionar'), msgAdicionar = document.getElementById('msg-adicionar');
+let pastaAdicionar = null;
+function abrirAdicionar(d) {
+  pastaAdicionar = d.pasta; msgAdicionar.replaceChildren();
+  document.getElementById('adicionar-nota').textContent = d.situacao === 'ativa' || d.situacao === 'baixando_agora'
+    ? 'Os downloads desta playlist estão ligados: as faixas novas entram na busca.' : 'Os downloads desta playlist estão desligados: nada será buscado agora.';
+  dlgAdicionar.showModal(); document.getElementById('adicionar-faixas').focus();
+}
+document.getElementById('adicionar-cancelar').onclick = () => dlgAdicionar.close();
+document.getElementById('form-adicionar').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const campo = document.getElementById('adicionar-faixas'), botao = document.getElementById('adicionar-salvar');
+  botao.disabled = true;
+  try {
+    const r = await api('/api/adicionar-faixas', { pasta: pastaAdicionar, faixas: campo.value });
+    campo.value = ''; dlgAdicionar.close();
+    aviso(`${r.novas} faixa(s) adicionada(s).` + (r.repetidas ? ` ${r.repetidas} já estava(m) na lista.` : '') + (r.revisao ? ` ${r.revisao} sem duração, em "Revisar".` : ''));
+    ultimaChave = ''; await atualizar();
+  } catch (e) { msgAdicionar.replaceChildren(el('div', { class: 'aviso erro' }, e.message)); }
+  finally { botao.disabled = false; }
 });
 
 // Editar -------------------------------------------------------------------

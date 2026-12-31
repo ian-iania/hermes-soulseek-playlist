@@ -56,7 +56,7 @@ def clean_input(artists, title):
 
 
 MIN_DURATION_MS, MAX_DURATION_MS = 30_000, 20 * 60_000
-NEEDS_DURATION = ('Este vídeo não informa a duração. Preencha a duração (minutos:segundos, como 6:15): '
+NEEDS_DURATION = ('Esta faixa está sem duração. Preencha a duração (minutos:segundos, como 6:15): '
                   'é ela que confere se o arquivo achado é a mesma faixa.')
 
 

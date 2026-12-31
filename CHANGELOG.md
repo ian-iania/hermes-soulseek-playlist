@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 1.12.0
+
+- **Cadastro manual**: em **+ Nova playlist**, a opção **Digitar as faixas** cria uma playlist sem link do Spotify ou do YouTube. Uma faixa por linha, no formato `Artista - Título (versão) 6:15`.
+- A duração é opcional. Sem ela, a faixa fica em "Revisar" e não é buscada até você informar a duração em **Editar**.
+- **Adicionar faixas** acrescenta músicas a uma playlist digitada; as que já estão na lista são ignoradas.
+- Como nas importações, os downloads começam desligados.
+
 ## 1.11.0
 
 - **Versão completa**: o Spotify costuma listar a edição curta (2:56) de uma faixa que existe inteira (7:41), e o app buscava a curta. Agora as faixas do Spotify com menos de 5 minutos são conferidas no Deezer e na Apple Music e, se eles não tiverem, no YouTube. Só vale a mesma música, do mesmo artista e com o mesmo remixador; ao vivo, sets e trechos mixados ficam de fora. Com fonte segura a troca é automática; na dúvida, o painel oferece e espera; fonte fraca é ignorada.

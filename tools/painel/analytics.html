@@ -167,7 +167,7 @@ function desenhar(d) {
       barras('Em que tentativa a música chegou', 'mostra se insistir compensa', ['Na primeira', 'Depois de 1 volta à busca', 'Depois de 2', 'Depois de 3', 'Depois de 4 ou mais'].map((rotulo, i) => ({ rotulo, valor: d.por_volta[i] })), 'Nada baixado neste período.')),
     el('h2', {}, 'Por playlist'),
     tabela([['Playlist'], ['Criada por', 0, 'Dono da playlist no Spotify ou no YouTube'], ['Fonte'], ['Entrou', 1], ['Faixas', 1], ['Já no computador', 1], ['Baixadas', 1], ['Faltam', 1], ...(d.dias ? [['Baixadas no período', 1]] : []), ['Tempo médio', 1], ['Última', 1]],
-      d.playlists.map(l => el('tr', {}, el('td', { class: 'nome', title: l.nome }, l.nome), el('td', {}, l.dono || '—'), el('td', {}, l.fonte === 'youtube' ? 'YouTube' : 'Spotify'),
+      d.playlists.map(l => el('tr', {}, el('td', { class: 'nome', title: l.nome }, l.nome), el('td', {}, l.dono || '—'), el('td', {}, l.fonte === 'manual' ? 'Manual' : l.fonte === 'youtube' ? 'YouTube' : 'Spotify'),
         n(dia(l.entrou)), n(N(l.faixas)), n(N(l.ja_tenho)), n(N(l.baixadas)), n(N(l.faltam)), ...(d.dias ? [n(N(l.baixadas_no_periodo))] : []), n(tempo(l.demora.media)), n(dia(l.ultima)))).concat(d.playlists.length > 1 ? [el('tr', { style: 'font-weight:600' },
         el('td', {}, 'Total'), el('td', {}), el('td', {}), n(''), n(N(a.faixas)), n(N(a.ja_tenho)), n(N(a.baixadas)), n(N(a.faltam)),
         ...(d.dias ? [n(N(p.baixadas))] : []), n(tempo(t.ate_baixar.media)), n(''))] : [])),
