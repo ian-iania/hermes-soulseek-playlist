@@ -568,6 +568,36 @@ class Painel:
         current = self.worker.current if self.worker else None
         return painel_estado.playlist_state(self.root(pasta), now(), worker=current)
 
+    def ouvir(self, pasta, posicao):
+        """Só lê uma faixa já disponível na playlist. O cliente não envia caminhos."""
+        lista = self.playlist(pasta)
+        faixa = next((f for f in lista['faixas'] if f['posicao'] == posicao), None)
+        if not faixa:
+            raise LookupError('Faixa não encontrada')
+        if faixa.get('arquivo_local'):
+            arquivo = Path(faixa['arquivo_local'])
+        elif faixa['grupo'] == 'pronta' and faixa.get('arquivo'):
+            pasta_saida = Path(lista['destino']).resolve()
+            arquivo = pasta_saida / faixa['arquivo']
+            if arquivo.resolve().parent != pasta_saida:
+                raise LookupError('Arquivo fora da pasta de entrega')
+        else:
+            raise LookupError('Faixa indisponível')
+        tipos = {'.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.wav': 'audio/wav',
+                 '.m4a': 'audio/mp4', '.aif': 'audio/aiff', '.aiff': 'audio/aiff',
+                 '.ogg': 'audio/ogg', '.opus': 'audio/ogg'}
+        tipo = tipos.get(arquivo.suffix.lower())
+        if not tipo or arquivo.is_symlink() or not arquivo.is_file():
+            raise LookupError('Áudio indisponível')
+        limite = 96 * 1024 * 1024
+        if arquivo.stat().st_size > limite:
+            raise ValueError('Prévia limitada a 96 MiB')
+        with arquivo.open('rb') as origem:
+            dados = origem.read(limite + 1)
+        if len(dados) > limite:
+            raise ValueError('Prévia limitada a 96 MiB')
+        return dados, tipo
+
     def analytics(self, pasta=None, dias=None):
         """Métricas de uma playlist ou de todas. dias: 1 a 3650; vazio = desde o começo."""
         if dias and not (str(dias).isascii() and str(dias).isdigit() and 1 <= int(dias) <= 3650):
@@ -833,7 +863,7 @@ def make_handler(painel):
             self.send_header('X-Frame-Options', 'DENY')
             self.send_header('Referrer-Policy', 'no-referrer')
             self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; "
-                             "style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'")
+                             "style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; media-src 'self' blob:; frame-ancestors 'none'")
             self.end_headers()
             self.wfile.write(body)
 
@@ -892,6 +922,10 @@ def make_handler(painel):
                 body = json.loads(self.rfile.read(length) or b'{}')
                 if not isinstance(body, dict):
                     raise ValueError('JSON inválido')
+                if urlparse(self.path).path == '/api/ouvir':
+                    data, mime = painel.ouvir(body.get('pasta'), body.get('posicao'))
+                    self.send(200, data, mime)
+                    return
                 self.send(200, painel.action(urlparse(self.path).path, body))
             except playlist_import.ImportacaoError as exc:
                 self.send(400, {'erro': str(exc)})

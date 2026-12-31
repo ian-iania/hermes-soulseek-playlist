@@ -266,9 +266,17 @@ Versões fixadas: Python 3.12.16 ([python-build-standalone](https://github.com/a
 
 Cinco testes usam o ffmpeg real (`SOULSEEK_FFMPEG`, a cópia em `~/.local/opt/soulseek-playlist`, o Homebrew ou o PATH). Os demais rodam sem rede e sem ffmpeg.
 
+### Ouvir e classificar
+
+Em **Playlists**, use **Ouvir e classificar** em uma faixa disponível no Mac. O player abre na base do painel. Clique na forma de onda para ir a um trecho ou use **M** para ir ao meio. A prévia aceita arquivos de até 96 MiB em formatos compatíveis com o navegador.
+
+Escolha o gênero, marque ou crie tags e clique em **Salvar classificação**. **Avançar ao salvar** abre a próxima faixa disponível sem gênero. Os filtros **Para classificar** e **Classificadas** separam as duas listas.
+
+As classificações ficam no armazenamento local desse navegador e endereço, vinculadas ao caminho do arquivo. Limpar os dados do site remove as classificações. Elas não são gravadas no áudio nem enviadas ao rekordbox.
+
 ### Atualizar para uma versão nova
 
-Versão atual: **1.12.0** (veja o [CHANGELOG](CHANGELOG.md)).
+Versão atual: **1.13.0** (veja o [CHANGELOG](CHANGELOG.md)).
 
 Quem instalou pela linha única cola a **mesma linha** de novo no Terminal: ela baixa o código mais novo e troca o app (o antigo vai para `~/Music/Soulseek-Playlist/tools/.backup-<data>`); playlists, músicas, conta Soulseek e token do Discogs ficam como estão. Quem instalou pelo git roda `git pull` e `bash instalar.sh --atualizar --abrir`. Depois, o painel mostra **Atualizar para as regras novas** nas playlists antigas, que continuam com a cópia do código que receberam até o usuário pedir.
 
