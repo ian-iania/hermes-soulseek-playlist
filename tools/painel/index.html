@@ -604,7 +604,7 @@ function desenharDetalhe() {
       d.entrega_mp3 ? el('span', { class: 'tag', title: 'Fonte sem perda (WAV, FLAC, AIFF, ALAC) é convertida para MP3 320; o original fica na pasta Sem perda' }, 'saída MP3 320') : null,
       d.faixas.some(f => f.sem_perda) ? el('span', { class: 'tag', title: 'Originais na subpasta Sem perda da pasta das prontas' }, d.faixas.filter(f => f.sem_perda).length + ' também sem perda') : null),
     el('div', { class: 'destino' }, 'Faixas prontas em: ' + d.destino),
-    ...(d.lista_verificada_em ? [el('div', { class: 'destino' }, 'Lista conferida com a fonte em ' + dataHora(d.lista_verificada_em) +
+    ...(d.lista_verificada_em && d.fonte !== 'manual' ? [el('div', { class: 'destino' }, 'Lista conferida com a fonte em ' + dataHora(d.lista_verificada_em) +
       (d.ultima_atualizacao_lista ? ' · última mudança: ' + resumoAtualizacao(d.ultima_atualizacao_lista).replace(/^Lista atualizada: /, '') : ''))] : []),
     ...(d.biblioteca_conferida ? [el('div', { class: 'destino' }, 'Conferida com o computador em ' + dataHora(d.biblioteca_conferida.em) +
       ` (${d.biblioteca_conferida.arquivos_no_computador} arquivos de música vistos` +
